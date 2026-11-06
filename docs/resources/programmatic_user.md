@@ -3,14 +3,14 @@
 page_title: "acxd_programmatic_user Resource - acxd"
 subcategory: ""
 description: |-
-  A machine identity for calling the ACXD SDK — the IAM-user analogue.
+  A machine identity for calling the ACXD SDK — the IAM-user equivalent.
   API tokens are separate objects that hang off this one, and this provider deliberately does not manage them: CreateApiToken returns its secret once, so a Terraform resource would persist a live long-lived credential into state. Mint tokens out of band.
   Set exactly one of account_role or workspace_roles — the underlying field is a union.
 ---
 
 # acxd_programmatic_user (Resource)
 
-A **machine identity** for calling the ACXD SDK — the IAM-user analogue.
+A **machine identity** for calling the ACXD SDK — the IAM-user equivalent.
 
 API tokens are separate objects that hang off this one, and this provider deliberately does **not** manage them: `CreateApiToken` returns its secret once, so a Terraform resource would persist a live long-lived credential into state. Mint tokens out of band.
 
@@ -22,7 +22,7 @@ Set **exactly one** of `account_role` or `workspace_roles` — the underlying fi
 # Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved.
 # SPDX-License-Identifier: Apache-2.0
 
-# A machine identity for calling the ACXD SDK — the IAM-user analogue.
+# A machine identity for calling the ACXD SDK — the IAM-user equivalent.
 #
 # API tokens are SEPARATE objects that hang off this one, and this provider deliberately does not
 # manage them: CreateApiToken returns its secret exactly once, so a Terraform resource would persist a

@@ -10,7 +10,7 @@ package provider
 // than of the tests:
 //
 //   - ONE WORKSPACE, FIXED NAMES. Every fixture is `zzprobe`-prefixed and most are named
-//     deterministically (`zzprobeAccDriftFlow`, `zzprobe acc livesync`) so the sweeper can recognise
+//     deterministically (`zzprobeAccDriftFlow`, `zzprobe acc livesync`) so the sweeper can recognize
 //     them. Two tests running concurrently would collide on the same id, and the second would fail on a
 //     409 that says nothing about the code under test.
 //   - THE SERVICE HAS A CREATE-RATE LIMIT. Concurrent creates of flows or slot types trip

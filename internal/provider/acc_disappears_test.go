@@ -17,7 +17,7 @@ import (
 
 // The DISAPPEARS scenario, which HashiCorp's provider checklist asks for and this suite did not have.
 //
-// WHAT IT PROVES, and why the behaviour alone was not enough. Every Read in this provider calls
+// WHAT IT PROVES, and why the behavior alone was not enough. Every Read in this provider calls
 // `resp.State.RemoveResource(ctx)` on a 404 — that was audited and holds for all 17 resources. But
 // "the code contains the right call" and "Terraform recovers when someone deletes a resource in the
 // console" are different claims, and only the second one matters to an operator. This closes the gap
@@ -31,7 +31,7 @@ import (
 // WHY IT USES ConfigStateChecks RATHER THAN THE LEGACY `Check` FIELD. The rest of this suite predates
 // the modern API and uses `resource.ComposeAggregateTestCheckFunc`; HashiCorp's guidance is to prefer
 // `ConfigStateChecks` for new tests, so new tests here use it. The existing ones are deliberately left
-// alone — migrating 39 working assertions would be churn with no behavioural gain, and a mixed suite is
+// alone — migrating 39 working assertions would be churn with no behavioral gain, and a mixed suite is
 // honest about which convention arrived when. `Check` and `ConfigStateChecks` are never mixed in one
 // step, which the framework forbids.
 
@@ -109,7 +109,7 @@ func TestAccContextVariable_disappears(t *testing.T) {
   schema_json = jsonencode({ type = "string" })
 }`
 	resource.Test(t, resource.TestCase{
-		// testAccPreCheck already refuses to mutate an unrecognised (assumed-production)
+		// testAccPreCheck already refuses to mutate an unrecognized (assumed-production)
 		// target, so there is no separate guard call here.
 		PreCheck:                 func() { testAccPreCheck(t) },
 		ProtoV6ProviderFactories: testAccProtoV6ProviderFactories,

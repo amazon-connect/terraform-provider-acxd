@@ -86,7 +86,7 @@ func TestAccApplication_typedSettingsConverges(t *testing.T) {
 				ImportStateVerify: true,
 				ImportStateVerifyIgnore: []string{
 					// `settings` cannot match exactly and that is inherent, not a defect: the service
-					// materialises every ApplicationSettings default it has (autoCorrection,
+					// materializes every ApplicationSettings default it has (autoCorrection,
 					// childDirected, clusters, the remaining thresholds …), so a faithful import
 					// carries settings this minimal config never declared. What the step DOES verify is
 					// the thing that was broken — that import populates the typed block rather than the

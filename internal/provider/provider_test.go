@@ -341,7 +341,7 @@ func TestLookupEnvWithLegacy(t *testing.T) {
 			t.Errorf("got (%q,%q), want (new,\"\"): the current spelling must not warn", v, legacy)
 		}
 	})
-	t.Run("legacy name is honoured and reported", func(t *testing.T) {
+	t.Run("legacy name is honored and reported", func(t *testing.T) {
 		t.Setenv("ACXD_WORKSPACE_ID", "")
 		t.Setenv("NLX_WORKSPACE_ID", "old")
 		v, legacy := lookupEnvWithLegacy("ACXD_WORKSPACE_ID")

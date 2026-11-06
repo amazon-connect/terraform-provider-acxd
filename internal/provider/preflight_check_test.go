@@ -11,7 +11,7 @@ import (
 )
 
 // Fixtures captured from the live insurance agent — ten flows that build, deploy and serve, plus the
-// workspace's context variables, data requests and knowledge bases. Aliases neutralised; structure
+// workspace's context variables, data requests and knowledge bases. Aliases neutralized; structure
 // untouched.
 
 func loadPreflightFixtures(t *testing.T) preflightInputs {
@@ -190,7 +190,7 @@ func TestPreflightCatchesRedirectToUnattachedFlow(t *testing.T) {
 	}
 }
 
-// The dotted-path resolver is the one piece most likely to produce a false positive, so its behaviour
+// The dotted-path resolver is the one piece most likely to produce a false positive, so its behavior
 // is pinned directly — including that it fails OPEN on a schema it cannot walk.
 func TestSchemaHasPath(t *testing.T) {
 	schema := map[string]any{

@@ -136,7 +136,7 @@ func TestPathGuardDoesNotCatchQueryInsideAnID(t *testing.T) {
 		t.Fatalf("unexpected error: %v", err)
 	}
 	if seen != "/sdk/flows/x" || query != "injected=1" {
-		t.Fatalf("behaviour changed — update this test and the note on checkPath: path=%q query=%q",
+		t.Fatalf("behavior changed — update this test and the note on checkPath: path=%q query=%q",
 			seen, query)
 	}
 	t.Log("documented gap: an id containing `?` addresses /sdk/flows/x, not the id as written")

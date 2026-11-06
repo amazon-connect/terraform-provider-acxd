@@ -24,9 +24,8 @@ linters:
     # Retries are classified with errors.Is/As over syscall errnos and *net.DNSError
     # (client.go isTransientNetErr), which only works if every wrap uses %w.
     - errorlint
-    # Left at the default locale on purpose. The prose here is British English
-    # ("behaviour", "honour", "modelled"); `locale: US` turns 24 of those into findings,
-    # which is a dialect argument, not a defect. Unset, only genuine typos are reported.
+    # US English, enforced by `locale: US` below, so British spellings in comments and
+    # user-facing descriptions are reported along with genuine typos.
     - misspell
     # Keeps a silenced finding from being invisible: any future nolint must name its
     # linter and carry an explanation, or this fails.
@@ -37,6 +36,9 @@ linters:
     - unconvert
 
   settings:
+    misspell:
+      locale: US
+
     nolintlint:
       require-explanation: true
       require-specific: true

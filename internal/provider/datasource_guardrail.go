@@ -75,7 +75,7 @@ func (d *guardrailDataSource) Schema(_ context.Context, _ datasource.SchemaReque
 			"model_name":       schema.StringAttribute{Computed: true, MarkdownDescription: "Model used for prompt-based detection, when set."},
 			"rules_json": schema.StringAttribute{Computed: true,
 				MarkdownDescription: "The rule list as JSON. Left as JSON rather than typed because `GuardrailRule` nests " +
-					"`Detection`, `Enforcement` and a behaviour **union** — the same reason `acxd_guardrail.behavior_json` " +
+					"`Detection`, `Enforcement` and a behavior **union** — the same reason `acxd_guardrail.behavior_json` " +
 					"is JSON on the resource. Read it with `jsondecode()`."},
 			"created_at": schema.StringAttribute{Computed: true, MarkdownDescription: "Creation timestamp."},
 		},

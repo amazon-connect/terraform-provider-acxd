@@ -24,7 +24,7 @@ import (
 // Hand-modeled from the Smithy model (modalities.smithy) rather than from observed traffic. CRUD is
 // exercised live: TestAccTypedModality creates, imports and re-plans
 // one against the service. The example-insurance agent is text-only, so nothing renders a modality
-// at conversation time — the resource lifecycle is verified, the runtime behaviour is not.
+// at conversation time — the resource lifecycle is verified, the runtime behavior is not.
 //
 // Typed except for one field, deliberately: ModalitySchema.properties is a map of
 // ModalitySchema, i.e. RECURSIVE. Terraform's type system cannot express a recursive

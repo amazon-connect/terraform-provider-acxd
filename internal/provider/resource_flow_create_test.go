@@ -350,7 +350,7 @@ func TestFlowCreate_TooManyRequestsIsRetried(t *testing.T) {
 }
 
 // A retry waits at least as long as the failed response's Retry-After asks.
-func TestFlowCreate_RetryHonoursRetryAfter(t *testing.T) {
+func TestFlowCreate_RetryHonorsRetryAfter(t *testing.T) {
 	shortenCreateWaits(t)
 	waits := recordCreateWaits(t)
 	c, _ := scriptedFlowServer(t, getStep(404, ""),
@@ -816,7 +816,7 @@ func TestSerializedCreate_RetriesOnlyTransientFailures(t *testing.T) {
 			}
 		})
 	}
-	t.Run("a context cancelled during the backoff", func(t *testing.T) {
+	t.Run("a context canceled during the backoff", func(t *testing.T) {
 		prev := createRateBackoff
 		createRateBackoff = time.Minute
 		t.Cleanup(func() { createRateBackoff = prev })

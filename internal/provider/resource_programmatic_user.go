@@ -21,7 +21,7 @@ import (
 // programmaticUserResource manages a machine identity.
 //
 // IDENTITY, NOT CREDENTIAL — the distinction is the whole design. A programmatic user is the IAM-user
-// analogue; an API token is the access-key analogue and hangs off it at
+// equivalent; an API token is the access-key equivalent and hangs off it at
 // `/sdk/programmatic-users/{userId}/api-tokens`. One user can hold several tokens (the service caps it
 // at 2 per user, confirmed upstream). Deleting a token revokes one credential; deleting the user takes
 // all of them.
@@ -97,7 +97,7 @@ var predefinedRoleNames = []string{"administrator", "analyst", "content_manager"
 
 func (r *programmaticUserResource) Schema(_ context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
 	resp.Schema = schema.Schema{
-		MarkdownDescription: "A **machine identity** for calling the ACXD SDK — the IAM-user analogue.\n\n" +
+		MarkdownDescription: "A **machine identity** for calling the ACXD SDK — the IAM-user equivalent.\n\n" +
 			"API tokens are separate objects that hang off this one, and this provider deliberately does " +
 			"**not** manage them: `CreateApiToken` returns its secret once, so a Terraform resource would " +
 			"persist a live long-lived credential into state. Mint tokens out of band.\n\n" +

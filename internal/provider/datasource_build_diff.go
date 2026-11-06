@@ -23,7 +23,7 @@ import (
 // deploy do not fail on an unresolved reference. Nothing else fills the gap: validation,
 // validate, publish and preflight on an application all answer 403 too.
 //
-// So a pipeline cannot gate on VALIDITY through the SDK at all, and that is the intended behaviour
+// So a pipeline cannot gate on VALIDITY through the SDK at all, and that is the intended behavior
 // rather than a bug awaiting a fix. `BUILT` does not mean servable, and only the console performs
 // cross-resource validation — it shows a warning at build time that the SDK's build response does not
 // carry. What a pipeline CAN gate on is CHANGE, which is what this returns.
@@ -39,7 +39,7 @@ import (
 // reading the detail in a pipeline log. `has_changes` covers the first cheaply; the JSON is there for
 // anything more specific.
 //
-// LIVE BEHAVIOUR, PROBED RATHER THAN ASSUMED. Three findings shaped the schema:
+// LIVE BEHAVIOR, PROBED RATHER THAN ASSUMED. Three findings shaped the schema:
 //
 //   - Comparing a build against itself returns every list empty — so `has_changes = false` is a real
 //     answer from the service, not an inference of ours.
@@ -47,7 +47,7 @@ import (
 //   - A build id that does not exist is a **500**, not a 404 — in either position. So the provider
 //     cannot tell a typo from an outage, and the retry loop spends its attempts on a permanent
 //     failure. The same service answers GET /builds/{nonexistent} with a proper 404
-//     ResourceNotFoundException, so this endpoint is inconsistent with its own neighbours.
+//     ResourceNotFoundException, so this endpoint is inconsistent with its own neighbors.
 //   - The applicationId path parameter is NOT VALIDATED: a nonexistent one returns 200 with the same
 //     bytes as the correct call, because the diff resolves from the build ids alone. Access is scoped
 //     by x-workspace-id, which is enforced (401 on a bogus one), so nothing crosses a workspace
@@ -205,7 +205,7 @@ func diffBot(body map[string]any) map[string]any {
 //
 // Written over whatever keys are present rather than over a fixed list of them, because the service
 // adds change categories as it grows: a hardcoded list would silently report "no changes" for a
-// category added later, which is the one failure a promotion gate must not have. An unrecognised
+// category added later, which is the one failure a promotion gate must not have. An unrecognized
 // non-empty list counts as a change.
 func diffHasChanges(body map[string]any) bool {
 	for _, v := range diffBot(body) {
@@ -219,7 +219,7 @@ func diffHasChanges(body map[string]any) bool {
 // changedFlowIDs collects the flow ids named anywhere in the diff, de-duplicated and SORTED.
 //
 // Sorted rather than in encounter order, and the distinction is not cosmetic: the walk recurses
-// through Go maps, whose iteration order is randomised per run, so encounter order is not an order at
+// through Go maps, whose iteration order is randomized per run, so encounter order is not an order at
 // all. Returning it would hand Terraform a different list on every refresh and churn the plan
 // forever. A unit test pins this — it caught exactly that bug here.
 //

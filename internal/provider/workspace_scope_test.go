@@ -117,7 +117,7 @@ func TestEveryResourceHasWorkspaceID(t *testing.T) {
 // GATE 2 (source): no resource reaches the API through the provider-wide client. Every request must
 // go through a client scoped by the resource's own workspace_id, or the attribute is decoration.
 //
-// A source-level check rather than a behavioural one because that is what actually catches this. A
+// A source-level check rather than a behavioral one because that is what actually catches this. A
 // resource that forgot to scope still compiles, still passes its own tests against a provider whose
 // workspace happens to be the right one, and only misbehaves when a config sets workspace_id per
 // resource — the exact case no existing test covers.

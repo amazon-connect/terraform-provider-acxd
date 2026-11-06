@@ -29,7 +29,7 @@ import (
 // 2. PLAN-TIME VALIDATION. `method` and `implementation` are Smithy enums and
 // `environments` is keyed by a closed set of stage names; a typo in any of them is
 // otherwise a mid-apply 400 — or worse, silent: an `environments` key the runtime
-// does not recognise leaves the Development environment empty, and the Test-widget
+// does not recognize leaves the Development environment empty, and the Test-widget
 // Simulator calls Development, so every data request no-ops with no error anywhere.
 //
 // MIGRATION SHAPE (additive, per the plan's "Migration: additive, non-breaking"):
@@ -39,14 +39,14 @@ import (
 // null when prior state is re-read (tftypes fills missing object attributes with null),
 // so the 28-resource live state keeps planning "No changes".
 //
-// NOT MODELLED, deliberately: `provider` and `mcp` are separate nested containers (mcp
+// NOT MODELED, deliberately: `provider` and `mcp` are separate nested containers (mcp
 // carries a whole tool list with its own request/response Documents). They are documents,
 // not contracts, so `webhook_json` remains the escape hatch for them — which is also why
 // the JSON front door passes the object through VERBATIM rather than round-tripping it
 // through this struct: decoding into a typed struct would silently drop keys the provider
 // does not model.
 //
-// `flowModule` and `flowModuleEnvironments` ARE modelled (`flow_module`,
+// `flowModule` and `flowModuleEnvironments` ARE modeled (`flow_module`,
 // `flow_module_environments`). Unlike `mcp` they are small closed contracts — FlowModuleConfig
 // is four fields, FlowModuleEnvironment three — restored to the SDK model on 2026-10-29 after
 // an earlier removal. The shapes below are the model's, and both are
@@ -57,10 +57,10 @@ import (
 // adopting an imported flow-module data request sees one in-place move from `webhook_json` to
 // `webhook` on its first plan. Switching import to the typed block is possible now that it models
 // both containers, but it is a separate change: TestAccDataRequest_flowModule asserts the current
-// behaviour.
+// behavior.
 //
 // The service itself does the same thing, and worse: it ACCEPTS keys it does not
-// recognise and ignores them, so a misspelled webhook field returns 201 and does
+// recognize and ignores them, so a misspelled webhook field returns 201 and does
 // nothing. That is the strongest argument for preferring the typed block, which
 // at least fails at plan time on a field it does not know.
 
@@ -820,7 +820,7 @@ func emptyJSONValue(v any) bool {
 // model. For a flow-module or MCP data request built in the console, the next apply then PATCHed a
 // webhook without its flow-module or MCP configuration, breaking the data request. Flow-module data
 // requests went GA on 2026-10-27, so that is now a likely path. Such webhooks import verbatim into
-// `webhook_json` instead, the front door that passes unmodelled keys through.
+// `webhook_json` instead, the front door that passes unmodeled keys through.
 func hydrateImportedWebhook(m *dataRequestModel, w map[string]any) {
 	if webhookNeedsJSON(w) {
 		if b, err := json.Marshal(w); err == nil {
@@ -995,7 +995,7 @@ func (v stringOneOfValidator) ValidateString(_ context.Context, req validator.St
 		fmt.Sprintf("%q is not valid here. Expected one of: %s.", req.ConfigValue.ValueString(), strings.Join(v.allowed, ", ")))
 }
 
-// webhookEnvironmentKeys rejects an unrecognised `environments` key. This is the most
+// webhookEnvironmentKeys rejects an unrecognized `environments` key. This is the most
 // valuable check in the block: the runtime ignores unknown environment names, so
 // `environments = { prod = {...} }` deploys cleanly, leaves both real environments
 // empty, and every data request silently no-ops at conversation time.
@@ -1018,7 +1018,7 @@ func (webhookEnvironmentKeys) ValidateMap(_ context.Context, req validator.MapRe
 			continue
 		}
 		resp.Diagnostics.AddAttributeError(req.Path.AtMapKey(key), "Unknown webhook environment",
-			fmt.Sprintf("%q is not a recognised environment. Expected one of: %s. "+
+			fmt.Sprintf("%q is not a recognized environment. Expected one of: %s. "+
 				"The runtime ignores unknown environment names, so this would deploy successfully and then "+
 				"no-op at conversation time. Use `webhook_json` if the service has added a new environment.",
 				key, strings.Join(webhookEnvironmentNames, ", ")))

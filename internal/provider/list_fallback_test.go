@@ -332,7 +332,7 @@ func TestSecretResolveIsSensitive(t *testing.T) {
 		want:       false,
 	}, {
 		// The whole point: the old code would have said true here.
-		name:       "a service value of false is honoured, not overwritten with true",
+		name:       "a service value of false is honored, not overwritten with true",
 		config:     types.BoolUnknown(),
 		createBody: `{"name":"s","isSensitive":false}`,
 		want:       false,

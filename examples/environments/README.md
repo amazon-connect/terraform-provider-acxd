@@ -31,7 +31,7 @@ cannot touch production objects because it never sends production's workspace he
 **The flow graph lives in `flows/*.json` and is read with `file()`.** This is the part worth copying.
 The bytes on disk are what move between environments, so "development and production run the same
 flow" is a fact about the repository rather than a claim about two JSON blobs someone kept in sync by
-hand. A diff of `flows/` is a complete diff of conversational behaviour.
+hand. A diff of `flows/` is a complete diff of conversational behavior.
 
 **Everything environment-specific is in `variables.tf`.** If something else needs to differ, add a
 variable — don't fork the configuration. `prod.tfvars.example` differs from `dev.tfvars.example` by

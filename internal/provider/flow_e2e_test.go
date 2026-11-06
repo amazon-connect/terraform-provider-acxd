@@ -33,7 +33,7 @@ import (
 // core accepts a planned list equal to the prior one in place of a reordered configuration. So these run the provider under terraform-plugin-testing
 // against an in-process fake of the flow API (loopback only, no live service, no credentials), the
 // pattern write_only_e2e_test.go set. They need a `terraform` binary and skip without one, which is
-// the case in CI's unit-test job. Pinned on Terraform 1.15.6; the core behaviours they rely on are
+// the case in CI's unit-test job. Pinned on Terraform 1.15.6; the core behaviors they rely on are
 // not documented guarantees.
 
 // fakeFlows is an in-memory /sdk/flows that behaves like the live one where it matters here: a POST
@@ -221,7 +221,7 @@ func TestFlowCreateBeforeDestroy_EndToEnd(t *testing.T) {
 			// create_before_destroy replacement fails, so the original configuration plans no
 			// changes here and the Check sees the flow exactly as step 1 left it. Had the old object
 			// stayed deposed, this step would plan its deletion: ExpectEmptyPlan pins the core
-			// behaviour, and the DELETE assertion below pins the provider side whatever core does.
+			// behavior, and the DELETE assertion below pins the provider side whatever core does.
 			{
 				Config: original,
 				ConfigPlanChecks: resource.ConfigPlanChecks{PreApply: []plancheck.PlanCheck{

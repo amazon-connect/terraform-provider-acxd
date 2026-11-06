@@ -87,7 +87,7 @@ resource "acxd_role" "placeholder" {
 Required:
 
 - `effect` (String) `allow` or `deny`.
-- `permission_id` (String) Permission identifier, e.g. `ds:CreateFlow`. `data.acxd_role_permissions` lists the catalogue, about 200 values, all `ds:`-prefixed.
+- `permission_id` (String) Permission identifier, e.g. `ds:CreateFlow`. `data.acxd_role_permissions` lists the catalog, about 200 values, all `ds:`-prefixed.
 
 **These are not IAM actions**; they are ACXD's own permission strings, evaluated by ACXD, and nothing here reaches IAM or can be scoped by an IAM policy.
 
@@ -128,6 +128,6 @@ The [`terraform import` command](https://developer.hashicorp.com/terraform/cli/c
 #     -H "x-api-key: $ACXD_SDK_API_TOKEN" -H "x-workspace-id: $ACXD_WORKSPACE_ID"
 #
 # Importing a BUILT-IN role is the practical way to discover valid `permission_id` values, since the
-# permission catalogue has no data source yet: import it, then read `permissions` out of state.
+# permission catalog has no data source yet: import it, then read `permissions` out of state.
 terraform import acxd_role.analytics_reader 3b6ab705-01fd-4d87-a3c8-281963aa6063
 ```

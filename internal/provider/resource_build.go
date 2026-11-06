@@ -93,7 +93,7 @@ func (r *buildResource) Schema(_ context.Context, _ resource.SchemaRequest, resp
 				//
 				// And that is exactly why `v0.0.1` stays a Create-time fallback rather than a
 				// schema default — a default re-asserts itself on every plan where the config
-				// is silent, so an IMPORTED build labelled v1.3.0 would plan a replace — and
+				// is silent, so an IMPORTED build labeled v1.3.0 would plan a replace — and
 				// Delete cannot remove a build server-side, so it would orphan the old one.
 				// Read's hydration below exists to prevent precisely that replace.
 				PlanModifiers: []planmodifier.String{stringplanmodifier.RequiresReplace()},
@@ -315,7 +315,7 @@ func (r *buildResource) Update(_ context.Context, _ resource.UpdateRequest, resp
 // 3. IT WOULD DELETE THE STATE RECORD of which build a deployment points at. That binding is already
 // the weakest thing here — the alias→deployment link is invisible to the SDK and re-pointed only in
 // the console — and an action leaves nothing in state to inspect. Losing the little
-// visibility we have, to fix a modelling awkwardness, is the wrong trade.
+// visibility we have, to fix a modeling awkwardness, is the wrong trade.
 //
 // REVISIT WHEN: actions leave experimental, or destroy-time events land. Decide before a v1.0 tag,
 // because the resource-vs-action choice is a breaking change afterwards and free before.

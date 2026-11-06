@@ -9,9 +9,9 @@ promote between environments, and recreate from nothing.
 
 > **Status: provided as-is.** Neither the Terraform AWS provider nor the AWS Cloud Control (`awscc`)
 > provider covers ACXD; this provider does. It is maintained by AWS Professional Services, not by the
-> ACXD service team, and
-> it is not covered by AWS Support: you run and own it like any other open-source dependency. Report
-> problems through [GitHub issues](https://github.com/amazon-connect/terraform-provider-acxd/issues).
+> ACXD service team, and it is not covered by AWS Support: you run and own it like any other
+> open-source dependency. Report problems through
+> [GitHub issues](https://github.com/amazon-connect/terraform-provider-acxd/issues).
 
 ```terraform
 resource "acxd_application" "assistant" {
@@ -46,9 +46,8 @@ resource "acxd_application_deployment" "production" {
 ```
 
 **21 resource types and 21 data sources**, every one scopable to a workspace. A complete 41-resource
-insurance agent — flows, slot types, webhooks, a knowledge base, guardrails, the workspace that holds
-it — deploys in **one `terraform apply`**, and an existing 28-resource agent built by hand imports to
-a clean `terraform plan`.
+insurance agent — ten flows, the data requests that call its webhooks, slot types, context variables,
+and a knowledge base with its articles — deploys in **one `terraform apply`**.
 
 ## What you get
 
@@ -157,8 +156,10 @@ Three things to know, in order of how likely they are to bite:
   be *issued* from a console session — there is no API to mint one — so provisioning a pipeline is a
   manual step, done once.
 - **The region must match the token.** A token belongs to one Amazon Connect instance in one region;
-  presenting it elsewhere returns a `401`, the same response as a bad token. The provider
-  checks this at configure time and tells you which of the two it is.
+  presenting it elsewhere returns a `401`. So does a bad token, and so does a `workspace_id` the token
+  cannot reach, so a `401` alone does not say which. When `workspace_id` is set on the provider, the
+  provider checks the token once at configure time and, on a `401`, warns with all three causes and
+  how to tell them apart.
 - **A token is authorized at the *team* level, not per workspace** — so it can write to every
   workspace on the instance, and `workspace_id` selects a working context rather than a boundary. Pin
   the value rather than retyping it. See [SECURITY.md](SECURITY.md).
@@ -167,8 +168,8 @@ The browser JWT from a console session is **not** the token; pasting it gets a `
 
 ## Using the resources
 
-**21 resource types and 21 data sources**, each documented in [`docs/`](docs/). The behaviors most
-likely to catch you out:
+Each resource and data source is documented in [`docs/`](docs/). The behaviors most likely to catch
+you out:
 
 - **`acxd_flow`**: `nodes_json` is ForceNew, because a `PATCH` corrupts the build tree.
 - **`acxd_application_build`**: keyed on `content_hash`. Hash everything the flows reference, not just
@@ -207,48 +208,49 @@ and a plan that would drop either fails and prints the lines to add.
 the quick start, not on the provider block: Terraform does not allow provider configuration to depend
 on a resource's computed attribute. A `destroy` then removes the workspace last.
 
-`acxd_application_build`, `acxd_application_deployment` and `acxd_knowledge_base` poll the service until it
-reaches a terminal state, and each accepts a `timeouts` block. Raise `create` for a large agent,
-because a build takes longer as the flow count grows:
+### Long-running operations
+
+`acxd_application_build`, `acxd_application_deployment`, `acxd_knowledge_base_publication` and
+`acxd_live_sync_script_build` poll the service until it reaches a terminal state, and each accepts a
+`timeouts` block. The default `create` timeout is 5 minutes, or 10 for a knowledge base publication.
+Raise it for a large agent, because a build takes longer as the flow count grows:
 
 ```terraform
 resource "acxd_application_build" "v" {
   # …
-  timeouts = { create = "20m" } # default 5m
+  timeouts = { create = "20m" }
 }
 ```
 
-`acxd_context_attribute` is a deprecated alias for `acxd_context_variable`, following the service's
-rename; migrate with `terraform state mv`.
+`acxd_knowledge_base` waits for its asynchronous delete, and takes a `delete` timeout (default 3
+minutes).
 
 ## Before you run this in production
 
-Two service behaviours the provider cannot see, and therefore cannot warn you about. Neither is
-something a configuration change fixes, so plan around them.
+Two service behaviors to plan around. Neither is something a configuration change fixes.
 
-**A successful build and deploy does not mean the agent is valid — but the provider now checks what
-the service will not.** `BUILT` means the service assembled the agent, not that it can serve: an
-unresolved `{Context.*}` reference, a data-request field a flow reads but the schema does not declare,
-an unattached slot type, or a `{System.capturedIntent}` redirect on an untrained flow all build cleanly
-and are then rejected by the console's **Publish** action.
+**A successful build and deploy does not mean the agent is valid.** `BUILT` means the service
+assembled the agent, not that it can serve. Five known mistakes build cleanly and are then rejected by
+the console's **Publish** action:
 
-No SDK operation performs that check, so the provider does it in two places:
+1. a `{Context.*}` reference to a context variable that does not exist;
+2. a data-request field a flow reads but the request's response schema does not declare;
+3. a knowledge base referenced by name where an id is required;
+4. a `user_choice` node eliciting a slot type the flow does not declare;
+5. a `{System.capturedIntent}` redirect on an untrained flow.
 
-- `acxd_flow` validates its own node graph at **plan time** — dangling edges, a `user_choice` eliciting
-  an undeclared slot type, `{System.capturedIntent}` on an untrained flow, a missing or duplicated
-  `start` node. No credentials, no API call.
+The SDK has no operation that validates an agent, so the provider checks all five itself:
+
+- `acxd_flow` validates its own node graph at **plan time**: mistakes 4 and 5, plus dangling edges and
+  a missing or duplicated `start` node. No credentials, no API call.
 - `acxd_application_build` runs a **cross-resource pre-flight** against the workspace before cutting a
-  build, and refuses to build on a context variable, data request, knowledge base or flow that does not
-  resolve. `skip_preflight = true` bypasses it; a workspace it cannot read warns rather than blocks.
+  build: mistakes 1 to 3, plus data requests that do not exist and redirects to flows the application
+  does not include. It refuses to build if one fails. `skip_preflight = true` bypasses it; a workspace
+  it cannot read warns rather than blocks.
 
-Between them that is all five known failure modes. **It is not a substitute for Publish**: anything the
-console checks beyond those five is still invisible here, so check Publish after the first apply of a
-new agent.
-
-> In the current SDK, reference validation happens at **Publish** time rather than at build time, and
-> the build response does not carry validation results. So the checks above are the provider's own —
-> run earlier, at plan and build — and `data.acxd_application_build_diff` remains the only
-> *pre-promotion* check the SDK itself offers.
+**This is not a substitute for Publish.** Anything the console checks beyond these five is still
+invisible here, so run Publish after the first apply of a new agent. The SDK's own pre-promotion check,
+`data.acxd_application_build_diff`, shows what a build changes, not whether it is valid.
 
 **A `deployed` build is not necessarily the build serving customers.** Connect routes traffic by an
 **alias**, which is not exposed through the SDK, so the provider can neither read nor manage the
@@ -264,7 +266,7 @@ must be deleted **by id** — document names are not unique, so a delete by name
 
 ## What is tested
 
-Unit tests run on every push. The acceptance suite runs against a live ACXD workspace: it creates,
+Unit tests run on every pull request and every push to `main`. The acceptance suite runs against a live ACXD workspace: it creates,
 updates, imports and destroys real `zzprobe*` resources across every resource type, and it edits
 resources outside Terraform to prove the next `plan` reports the change. It skips unless `TF_ACC=1`;
 see [CONTRIBUTING.md](CONTRIBUTING.md#acceptance-tests-create-and-delete-real-resources) to run it.
@@ -287,7 +289,7 @@ Known gaps:
 main.go                             plugin entrypoint (providerserver.Serve); `version` via -ldflags at release
 internal/client/client.go           SDK HTTP client, retry/backoff, write-time normalizers
 internal/provider/provider.go       provider schema + config; registers 21 resources + 21 data sources
-internal/provider/resource_*.go     the hand-finished resources
+internal/provider/resource_*.go     one file per resource type
 internal/provider/datasource_*.go   the 21 read-only data sources (shared lookup in datasource_lookup.go)
 internal/provider/refresh_helpers.go  shared refresh/hydration helpers and the tri-state `existence` type
 internal/provider/typed_helpers.go  plan-time validators, the auth-vs-missing-route classifier, and

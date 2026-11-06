@@ -3,10 +3,10 @@
 
 # Test fixture for the full lifecycle: apply -> destroy -> apply -> destroy.
 #
-# Nine throwaway resources, every name `zzprobe*` so the sweeper recognises them and they cannot
+# Nine throwaway resources, every name `zzprobe*` so the sweeper recognizes them and they cannot
 # collide with anything real. Deliberately separate from examples/main.tf, which uses fixed ids.
 #
-# No `-parallelism` flag is needed: the provider serialises the creates that trip the service's
+# No `-parallelism` flag is needed: the provider serializes the creates that trip the service's
 # create-rate limit. Note this fixture does not reproduce that limit — it takes many same-type
 # creates at once to trigger it.
 #
@@ -126,7 +126,7 @@ resource "acxd_application" "app" {
     language_code  = "en-US"
     language_codes = ["en-US"]
     # TRIGGER NAMES, NOT WIRE KEYS. This block used to say `"ACXD.Welcome" = {...}`, and
-    # Terraform silently discarded it as an unrecognised object attribute — no error, clean
+    # Terraform silently discarded it as an unrecognized object attribute — no error, clean
     # validate, and an application created with NO default flows. The provider adds the
     # stage-correct prefix itself; `ACXD.*` is only right inside raw `settings_json`.
     default_flows = {
@@ -150,7 +150,7 @@ resource "acxd_application_build" "v" {
 }
 
 # development, not production: this fixture must never be a candidate for a Connect alias
-# binding, and `environment` is now honoured (it used to be coerced to production).
+# binding, and `environment` is now honored (it used to be coerced to production).
 resource "acxd_application_deployment" "dev" {
   application_id = acxd_application.app.id
   build_id       = acxd_application_build.v.build_id

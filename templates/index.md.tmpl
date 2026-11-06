@@ -64,8 +64,8 @@ instance argument to set, and no way to point one token at two instances.
 Two consequences worth knowing before you debug an auth failure:
 
 - **A token is regional.** `endpoint` must name the same region as the token's instance. Presenting a
-  valid token to another region's gateway returns `401 Unauthorized` — the same response as a bad
-  token, so the provider distinguishes the two cases at configure time.
+  valid token to another region's gateway returns `401 Unauthorized`: the same response as a bad
+  token, or as a `workspace_id` the token cannot reach. See the region note below.
 - **`data.acxd_team` is the only way to see which instance you are on.** It takes no arguments, because
   there is nothing to look up by, and returns the instance ARN — whose fourth field is the region that
   `endpoint` has to match.
@@ -155,9 +155,10 @@ straightforwardly adoptable. If it lands, the provider needs an auth-mode switch
 | neither | **an error.** There is deliberately no default region: a default would silently pick one |
 
 ~> **The region must match the token.** A token belongs to exactly one Amazon Connect instance in one
-region. Presenting it to another region's gateway returns `401 Unauthorized` — so the provider checks
-at configure time and tells you whether the problem is the token or the region, rather than letting
-every resource fail separately.
+region. Presenting it to another region's gateway returns `401 Unauthorized`, which is also what a bad
+token and an unreachable `workspace_id` return. When `workspace_id` is set on the provider, the
+provider checks the token once at configure time and, on a `401`, warns with all three causes and how
+to tell them apart, rather than letting every resource fail separately.
 
 {{ .SchemaMarkdown | trimspace }}
 
@@ -250,29 +251,27 @@ JSON-encoded strings, deliberately and permanently:
 | `properties_json` | `acxd_modality` | `ModalitySchema.properties` is a map of `ModalitySchema` — recursive. Terraform's type system cannot express a recursive nested attribute. |
 | `behavior_json` | `acxd_guardrail` | A tagged union; Terraform has no union type. |
 
-Two attributes are **deprecated in favour of typed blocks** and will be removed at v1.0. Both
-forms feed one internal builder, so existing state keeps working:
+Two attributes are **deprecated in favor of typed attributes**. Both still work, and they will only be
+removed in a major version:
 
 | Deprecated | Use instead |
 |---|---|
 | `settings_json` on `acxd_application` | the typed `settings` block |
-| `webhook_json` on `acxd_data_request` | the typed `webhook` block |
+| `fields_json` on `acxd_context_variable` | the typed `type`, `schema_json` and `disallow_external_modification` attributes |
+
+`webhook_json` on `acxd_data_request` is **not** deprecated: it is how you configure MCP and
+`provider` webhooks, which the typed `webhook` block does not model.
 
 Typing `settings` fixed a real defect rather than only improving ergonomics: `defaultFlows` hid
 `flowId` and `knowledgeBaseId` references inside a string, so Terraform could not see those
 dependency edges and could order operations wrongly. Typing `webhook` made
 `headers[].value` individually sensitive, where previously the whole blob was
 all-or-nothing, and it added plan-time validation of `method`, `implementation` and the
-environment keys — an unrecognised environment name used to deploy cleanly and leave every data
+environment keys — an unrecognized environment name used to deploy cleanly and leave every data
 request a silent no-op.
 
-`fields_json` is **gone**; the five resources that used it (`acxd_guardrail`, `acxd_modality`,
-`acxd_context_variable`, `acxd_analytics_tag`, `acxd_secret`) are hand-typed. `acxd_context_variable`
-retains `fields_json` as an escape hatch for fields the typed schema does not model.
-
 The service renamed *context attributes* to *context variables*, so the resource is
-`acxd_context_variable`; the old collection path (`/sdk/context-attributes`) no longer exists. `acxd_evaluation` has been **removed**: the evaluations domain is not
-part of GA and its routes no longer answer.
+`acxd_context_variable`; the old collection path (`/sdk/context-attributes`) no longer exists.
 
 Where a JSON attribute remains, prefer `jsonencode()` over a heredoc so Terraform at least
 validates the syntax:
@@ -415,7 +414,6 @@ apply.
 | [`acxd_application_build`](resources/application_build.md) | Yes |
 | [`acxd_application_deployment`](resources/application_deployment.md) | Yes |
 | [`acxd_context_variable`](resources/context_variable.md) | Yes |
-| [`acxd_context_attribute`](resources/context_attribute.md) | Deprecated alias for `acxd_context_variable` |
 | [`acxd_guardrail`](resources/guardrail.md) | Yes |
 | [`acxd_modality`](resources/modality.md) | Yes |
 | [`acxd_analytics_tag`](resources/analytics_tag.md) | Yes |

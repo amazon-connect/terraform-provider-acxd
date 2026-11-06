@@ -54,7 +54,7 @@ func accClient() (*client.Client, error) {
 }
 
 // accProbe describes how to prove one resource type is gone from the service, and (for the
-// top-level collections) how the sweeper recognises an orphan of that type.
+// top-level collections) how the sweeper recognizes an orphan of that type.
 //
 // Every probe is LIST-and-filter, never GET-by-id. Two domains have no GET-by-id route at
 // all and answer 403 "Missing Authentication Token" — API Gateway's reply for an unmatched
@@ -216,7 +216,7 @@ var accProbes = map[string]accProbe{
 	"acxd_application_build": {undeletable: "the SDK has no DeleteApplicationBuild operation"},
 }
 
-// accDocumentDeleted recognises the tombstone a deleted knowledge-base document leaves
+// accDocumentDeleted recognizes the tombstone a deleted knowledge-base document leaves
 // behind: the entry stays in the listing with uploadStatus DELETED. resource_kb_document.go
 // Read treats that status as authoritative absence, and the destroy check has to agree or
 // every document test would fail on a record the service means to keep.

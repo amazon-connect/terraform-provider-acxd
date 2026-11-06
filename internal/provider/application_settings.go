@@ -24,7 +24,7 @@ import (
 // edges: `flow_id = acxd_flow.escalate.flow_id`.
 //
 // MIGRATION SHAPE: `settings` and `settings_json` are both Optional, mutually exclusive
-// (enforced in applicationResource.ValidateConfig), and both are funnelled through the
+// (enforced in applicationResource.ValidateConfig), and both are funneled through the
 // single builder settingsPayload → there is exactly ONE code path that produces the
 // request's `settings` object. application_settings_test.go asserts the two front doors
 // emit BYTE-IDENTICAL bodies, which is what makes the migration safe for the live agent.
@@ -56,7 +56,7 @@ const (
 //
 // An explicit `default_flows.key_prefix` always wins, so a workspace whose keys match neither
 // convention stays configurable without a provider release. A prefix given without its trailing dot
-// is normalised rather than rejected, because "ACXD" vs "ACXD." is a typo, not an intent.
+// is normalized rather than rejected, because "ACXD" vs "ACXD." is a typo, not an intent.
 func resolveDefaultFlowKeyPrefix(explicit string) string {
 	if p := strings.TrimSpace(explicit); p != "" {
 		if !strings.HasSuffix(p, ".") {
@@ -147,7 +147,7 @@ type clusterCountModel struct {
 
 // applicationSettingsSchema returns the typed `settings` attribute.
 //
-// Every leaf is Optional and nothing is Computed: the server materialises defaults for
+// Every leaf is Optional and nothing is Computed: the server materializes defaults for
 // whatever is omitted, and a Computed leaf here would either churn (`null -> value` on
 // the first read) or hide real drift. That mirrors the projection discipline
 // refreshDeclaredJSON already applies to settings_json.
@@ -201,7 +201,7 @@ func applicationSettingsSchema() schema.SingleNestedAttribute {
 							// breaks every configuration that names it, while a deprecation tells the reader
 							// the truth and keeps their apply working.
 							DeprecationMessage: "use_native_language has no effect: the service removed the field and silently " +
-								"drops it. It will be removed in v1.0.",
+								"drops it. It will be removed in the next major version.",
 							MarkdownDescription: "**Deprecated and inert.** Ran the conversation in this language natively " +
 								"rather than translating to and from the application's primary `language_code`. The " +
 								"service removed the field — it is accepted and silently dropped, so setting it does " +
@@ -229,8 +229,8 @@ func applicationSettingsSchema() schema.SingleNestedAttribute {
 							Optional: true,
 							DeprecationMessage: "region no longer exists in the ACXD API and is ignored. The service " +
 								"is always Global and EU was never supported. Remove this attribute.",
-							MarkdownDescription: "**Deprecated and ignored.** Removed from the ACXD model on " +
-								"The service is always Global and `eu` was never supported. This " +
+							MarkdownDescription: "**Deprecated and ignored.** The ACXD API no longer has this field: " +
+								"the service is always Global and `eu` was never supported. This " +
 								"provider no longer sends it. Remove it from your configuration.",
 						},
 						"voice": schema.StringAttribute{
@@ -736,7 +736,7 @@ func settingsFromAPI(b map[string]any) *applicationSettingsModel {
 //
 // THE PREFIX IS RECOVERED FROM THE DATA, not assumed. Keys arrive as `ACXD.Welcome` (or `NLX.Welcome`
 // on the legacy beta gateway), and hardcoding either would drop every flow on the other. So the prefix
-// is whatever precedes the first recognised suffix, and it is written back into `key_prefix` only when
+// is whatever precedes the first recognized suffix, and it is written back into `key_prefix` only when
 // it is NOT the default — otherwise an imported application would carry an explicit `key_prefix` its
 // config never set, which is a diff.
 func defaultFlowsFromAPI(v any) *defaultFlowsModel {

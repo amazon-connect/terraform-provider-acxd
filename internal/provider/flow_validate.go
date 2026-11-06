@@ -271,7 +271,7 @@ func asList(v any) []any {
 	return out
 }
 
-// sortedKeys keeps diagnostics in a stable order — Go map iteration is randomised, and a validator
+// sortedKeys keeps diagnostics in a stable order — Go map iteration is randomized, and a validator
 // whose output reorders between runs is one nobody trusts.
 func sortedKeys(m map[string]map[string]any) []string {
 	out := make([]string, 0, len(m))

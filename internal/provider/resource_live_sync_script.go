@@ -17,7 +17,7 @@ package provider
 // the whole reason this file exists, and the reason the mirror carries a dated staleness tripwire.
 //
 // EVERYTHING BELOW WAS MEASURED, NOT READ. The model and this service disagree often enough that
-// modelling from the `.smithy` file alone produces a resource that does not work:
+// modeling from the `.smithy` file alone produces a resource that does not work:
 //
 //   - `apiKey` is returned by Create AND Get, and is STABLE — the same value across three reads and a
 //     PATCH. That is what makes it safe as a Computed attribute; a re-issued credential would rewrite
@@ -183,7 +183,7 @@ func (r *liveSyncScriptResource) Schema(_ context.Context, _ resource.SchemaRequ
 			},
 			"metadata": schema.SingleNestedAttribute{
 				Optional:            true,
-				MarkdownDescription: "Organisational metadata: a folder-style `path` and up to five free-form tags.",
+				MarkdownDescription: "Organizational metadata: a folder-style `path` and up to five free-form tags.",
 				Attributes: map[string]schema.Attribute{
 					"path": schema.StringAttribute{
 						Optional:            true,
@@ -193,7 +193,7 @@ func (r *liveSyncScriptResource) Schema(_ context.Context, _ resource.SchemaRequ
 					"tags": schema.ListAttribute{
 						Optional:            true,
 						ElementType:         types.StringType,
-						MarkdownDescription: "Up to five tags, each 1–256 characters. These are organisational labels, not analytics tags.",
+						MarkdownDescription: "Up to five tags, each 1–256 characters. These are organizational labels, not analytics tags.",
 					},
 				},
 			},
@@ -304,7 +304,7 @@ func liveSyncStepAttributes() map[string]schema.Attribute {
 				"query_json": schema.StringAttribute{
 					Optional: true,
 					// A `Document` in the model — genuinely open — so it stays JSON rather than being
-					// hand-modelled, matching acxd_guardrail.behavior_json.
+					// hand-modeled, matching acxd_guardrail.behavior_json.
 					MarkdownDescription: "Element selector as JSON. Open-ended in the model, so it is passed through unchanged.",
 					PlanModifiers:       []planmodifier.String{jsonSemanticEquality{}},
 				},

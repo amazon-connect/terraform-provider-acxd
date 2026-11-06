@@ -49,7 +49,7 @@ resource "acxd_data_request" "get_policy" {
     send_context = true
     url          = var.policy_webhook_url
 
-    # Set BOTH environments. The runtime ignores unrecognised environment names, and the
+    # Set BOTH environments. The runtime ignores unrecognized environment names, and the
     # Test-widget Simulator calls `development`, so leaving it empty makes every call a
     # silent no-op with no error anywhere.
     environments = {
@@ -120,7 +120,7 @@ resource "acxd_data_request" "lookup_claim" {
 - `response_schema` (String) JSON Schema for the response, normalized to the form the runtime accepts (`isSensitive` is not part of it).
 - `type` (String) Shape of the value the data-request returns: `text`, `number`, `boolean`, `list<text>`, `object` or `list<object>`. Omitting it writes `object`.
 - `webhook` (Attributes) Typed webhook configuration. Preferred over `webhook_json`; set exactly one of the two. Unlike `webhook_json` (sensitive as a whole blob) only `headers[].value` is marked sensitive here, so URLs and methods stay readable in plan output. (see [below for nested schema](#nestedatt--webhook))
-- `webhook_json` (String, Sensitive) Webhook config as JSON, passed through verbatim. **Use it for the webhook shapes the typed `webhook` block does not model**: MCP (`mcp`) and `provider`. Importing such a data request fills this attribute, and so does importing a flow-module data request (`implementation = "flow-module"`), although the typed block's `flow_module` now models those. For `external`, `inline-static` and `flow-module` webhooks prefer the typed block, which validates `method`/`implementation` at plan time and marks only header values sensitive. Set exactly one of the two. Note the service silently ACCEPTS AND IGNORES keys it does not recognise, so a typo here returns success and changes nothing. Marked sensitive as a whole: `headers[]` typically holds shared secrets.
+- `webhook_json` (String, Sensitive) Webhook config as JSON, passed through verbatim. **Use it for the webhook shapes the typed `webhook` block does not model**: MCP (`mcp`) and `provider`. Importing such a data request fills this attribute, and so does importing a flow-module data request (`implementation = "flow-module"`), although the typed block's `flow_module` now models those. For `external`, `inline-static` and `flow-module` webhooks prefer the typed block, which validates `method`/`implementation` at plan time and marks only header values sensitive. Set exactly one of the two. Note the service silently ACCEPTS AND IGNORES keys it does not recognize, so a typo here returns success and changes nothing. Marked sensitive as a whole: `headers[]` typically holds shared secrets.
 - `workspace_id` (String) Workspace this resource lives in, sent as `x-workspace-id`. Defaults to the provider's `workspace_id`; set it here to place this resource in a different workspace, which is how one configuration can span several — including a workspace created by `acxd_workspace` **in the same apply**.
 
 **Changing this forces replacement.** The API has no move-between-workspaces operation, and a workspace is the tenancy boundary, so a different workspace means a different object. Terraform destroys and recreates rather than updating in place.

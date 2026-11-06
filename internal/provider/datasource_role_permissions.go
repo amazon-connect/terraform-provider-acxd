@@ -16,7 +16,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/types"
 )
 
-// rolePermissionsDataSource reads the catalogue of permission ids `acxd_role` accepts.
+// rolePermissionsDataSource reads the catalog of permission ids `acxd_role` accepts.
 //
 // WHY IT EXISTS: without it there was no way to discover a valid `permission_id` from Terraform, and
 // `acxd_role.permissions[].permission_id`'s own description used to point at this data source before it
@@ -28,7 +28,7 @@ import (
 // IAM policy, or is scopable by an SCP. The `ds:` prefix predates the AWS-ification.
 //
 // TWO NAMINGS (live, 2026-10). The role API reads permissions back with SDK-facing ids (`ds:*Flow`,
-// `ds:*Application*`, `ds:*DataRequest`, …) while this catalogue still returns the older internal ids
+// `ds:*Application*`, `ds:*DataRequest`, …) while this catalog still returns the older internal ids
 // (`ds:*Tree`/`ds:*Intent`, `ds:*Bot`, `ds:*Variable`, …). See acxd_role's permission_id description.
 //
 // TWO WIRE-SHAPE ODDITIES, both handled here and both worth reporting upstream.
@@ -50,9 +50,9 @@ import (
 //
 //	"permissions": {"0": {...}, "1": {...}, …, "196": {...}}
 //
-// That is a list serialised as a map. `permissions` is typed `Document`, so nothing is technically
+// That is a list serialized as a map. `permissions` is typed `Document`, so nothing is technically
 // violated, but it means no consumer can treat it as the list it plainly is. Note the model already
-// has `RolePermissionList` for a role's OWN permissions and the catalogue reuses neither it nor
+// has `RolePermissionList` for a role's OWN permissions and the catalog reuses neither it nor
 // `RolePermission`.
 //
 // Both shapes are accepted below — numeric-keyed object and real array — so that this data source
@@ -93,17 +93,17 @@ func (d *rolePermissionsDataSource) Metadata(_ context.Context, req datasource.M
 
 func (d *rolePermissionsDataSource) Schema(_ context.Context, _ datasource.SchemaRequest, resp *datasource.SchemaResponse) {
 	resp.Schema = schema.Schema{
-		MarkdownDescription: "The catalogue of permission ids for `acxd_role.permissions[].permission_id`, " +
+		MarkdownDescription: "The catalog of permission ids for `acxd_role.permissions[].permission_id`, " +
 			"about 200 values for `studio`, none of them guessable.\n\n" +
 			"**These are not IAM actions.** `ds:*` strings are ACXD's own permission identifiers, evaluated by " +
 			"ACXD; they never reach IAM and cannot be scoped by an IAM policy or SCP.\n\n" +
-			"**As of 2026-10 this catalogue still lists the service's older ids** for flows, applications, " +
+			"**As of 2026-10 this catalog still lists the service's older ids** for flows, applications, " +
 			"data requests, slot types, modalities and live sync scripts (`ds:CreateTree`, `ds:CreateBot`, " +
 			"`ds:CreateVariable`, …). `acxd_role` must use the newer ids the role API returns " +
 			"(`ds:CreateFlow`, `ds:CreateApplication`, `ds:CreateDataRequest`, …); the mapping is in " +
 			"`acxd_role`'s documentation. Ids outside those families, such as `ds:ViewAnalytics` or " +
 			"`ds:CreateKnowledgeBase`, are the same in both.\n\n" +
-			"**The catalogue does not say which permissions depend on others** — entries carry only id, " +
+			"**The catalog does not say which permissions depend on others** — entries carry only id, " +
 			"name, description and category. The service enforces dependencies when a role is used, not " +
 			"when it is created; see `acxd_role`.",
 		Attributes: map[string]schema.Attribute{
@@ -118,7 +118,7 @@ func (d *rolePermissionsDataSource) Schema(_ context.Context, _ datasource.Schem
 					"`voiceinsights` are declared in the model but rejected by this operation** with " +
 					"`must be equal to one of the allowed values` — even though " +
 					"`acxd_role` will happily create a role of either type, so the inconsistency is the " +
-					"service's. `studio` is the only value that returns a catalogue today.",
+					"service's. `studio` is the only value that returns a catalog today.",
 				Validators: []validator.String{stringOneOf(roleTypes...)},
 			},
 			"permission_ids": schema.ListAttribute{
@@ -171,7 +171,7 @@ func (d *rolePermissionsDataSource) Configure(_ context.Context, req datasource.
 	}
 }
 
-// indexedEntries normalises the wire shape into a slice.
+// indexedEntries normalizes the wire shape into a slice.
 //
 // Accepts BOTH forms, because the service returns the first and should return the second:
 //
@@ -179,7 +179,7 @@ func (d *rolePermissionsDataSource) Configure(_ context.Context, req datasource.
 //	[{...}, {...}] a real JSON array — what a list ought to look like
 //
 // The keys of the object form are sorted NUMERICALLY, not lexically: string ordering would put "10"
-// before "2" and silently scramble the catalogue.
+// before "2" and silently scramble the catalog.
 func indexedEntries(v any) []map[string]any {
 	switch t := v.(type) {
 	case []any:
@@ -233,10 +233,10 @@ func (d *rolePermissionsDataSource) Read(ctx context.Context, req datasource.Rea
 	res, err := c.Do(ctx, "GET", "/sdk/roles/permissions?type="+roleType, nil)
 	if err != nil {
 		// A data source errors rather than degrading: it has no prior state to protect, and
-		// interpolating an empty catalogue into a role definition would silently grant nothing.
+		// interpolating an empty catalog into a role definition would silently grant nothing.
 		resp.Diagnostics.AddError("Read acxd_role_permissions data source failed",
 			fmt.Sprintf("GET /sdk/roles/permissions?type=%s: %v\n\n"+
-				"Only `studio` returns a catalogue today; `voicecompass` and `voiceinsights` are declared "+
+				"Only `studio` returns a catalog today; `voicecompass` and `voiceinsights` are declared "+
 				"in the model but rejected by this operation.", roleType, err))
 		return
 	}
@@ -267,7 +267,7 @@ func (d *rolePermissionsDataSource) Read(ctx context.Context, req datasource.Rea
 	if len(perms) == 0 {
 		resp.Diagnostics.AddError("Read acxd_role_permissions returned no permissions",
 			fmt.Sprintf("GET /sdk/roles/permissions?type=%s succeeded but yielded no usable entries. "+
-				"Rather than hand back an empty catalogue — which would make every membership check "+
+				"Rather than hand back an empty catalog — which would make every membership check "+
 				"silently false — this is reported as an error. The response's `permissions` field may have "+
 				"changed shape; this provider accepts both a numeric-keyed object and a JSON array.",
 				roleType))

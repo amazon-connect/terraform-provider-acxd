@@ -28,14 +28,14 @@ import (
 // worse than no guard at all because it reads like protection.
 //
 // So this inverts the test: mutation is permitted only against a gateway KNOWN to be non-production.
-// Anything unrecognised is treated as production and refused. That is the same "assume production
+// Anything unrecognized is treated as production and refused. That is the same "assume production
 // when uncertain" rule we apply to AWS credentials, and it means a future stage, region or cell we
 // have never heard of is refused by default rather than discovered the hard way.
 //
 // The escape hatch is deliberately verbose and single-purpose: ACXD_ALLOW_PROD_MUTATION=1. It is not
 // something a shell acquires by accident, and every use is announced in the test log.
 
-// accProdOptIn is the only way to mutate an unrecognised (assumed-production) target.
+// accProdOptIn is the only way to mutate an unrecognized (assumed-production) target.
 const accProdOptIn = "ACXD_ALLOW_PROD_MUTATION"
 
 // accKnownNonProdHosts are the API Gateway ids known NOT to be production, read from the
@@ -127,7 +127,7 @@ func refuseProdMutation(t *testing.T) {
 		return
 	}
 	if os.Getenv(accProdOptIn) == "1" {
-		t.Logf("WARNING: %s=1 — mutating an unrecognised (assumed production) target. "+
+		t.Logf("WARNING: %s=1 — mutating an unrecognized (assumed production) target. "+
 			"endpoint=%q region=%q", accProdOptIn, target.endpoint, target.region)
 		return
 	}

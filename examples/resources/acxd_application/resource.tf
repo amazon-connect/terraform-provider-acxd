@@ -51,7 +51,7 @@ resource "acxd_application" "insurance" {
 
     # The provider keys these on the wire with the prefix the target stage actually accepts
     # (live workspaces use `ACXD.`; only the legacy beta gateway used `NLX.`). That matters because the service accepts an
-    # unrecognised key silently, so a wrong prefix yields an agent that never greets anybody
+    # unrecognized key silently, so a wrong prefix yields an agent that never greets anybody
     # rather than an error; `key_prefix` is the escape hatch if your workspace agrees with
     # neither convention.
     default_flows = {

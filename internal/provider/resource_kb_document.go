@@ -369,7 +369,7 @@ func applyDocumentSummary(m *kbDocumentModel, sum map[string]any) {
 	// The documents LIST is the one domain whose records say `createdTimestamp`, not `createdAt`
 	// (they are raw storage records — verified live 2026-09-13). Reading only `createdAt` here left
 	// `created_at` silently null forever. Keep `createdAt` as a fallback in case the service ever
-	// normalises the field name.
+	// normalizes the field name.
 	if ts := sdkTimestampToString(firstStringAny(sum, "createdTimestamp", "createdAt")); !ts.IsNull() {
 		m.CreatedAt = ts
 	}

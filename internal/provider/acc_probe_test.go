@@ -177,7 +177,7 @@ func TestDestroyProbesCoverEveryResourceType(t *testing.T) {
 
 // accTestState builds the pre-destroy state shape CheckDestroy is handed. Data sources land
 // in the same map as managed resources, keyed "data.<type>.<name>", which is the distinction
-// the check has to honour.
+// the check has to honor.
 func accTestState(resources map[string]*terraform.ResourceState) *terraform.State {
 	return &terraform.State{
 		Modules: []*terraform.ModuleState{{Path: []string{"root"}, Resources: resources}},

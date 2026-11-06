@@ -218,7 +218,7 @@ func TestRetryAfter_ignoresGarbageAndMissing(t *testing.T) {
 	}
 }
 
-// The exported accessor is the same parse and the same clamp, so a caller retrying a POST honours
+// The exported accessor is the same parse and the same clamp, so a caller retrying a POST honors
 // the header exactly as Do does for a GET.
 func TestResponseRetryAfter_isTheRetryLoopsValue(t *testing.T) {
 	for name, tc := range map[string]struct {
@@ -329,7 +329,7 @@ func TestIsTransientNetErr_classification(t *testing.T) {
 	}
 
 	notTransient := map[string]error{
-		"context cancelled":  context.Canceled,
+		"context canceled":   context.Canceled,
 		"deadline exceeded":  context.DeadlineExceeded,
 		"nil":                nil,
 		"plain error":        fmt.Errorf("json: cannot unmarshal"),
@@ -382,7 +382,7 @@ func TestDo_stopsRetryingWhenContextIsCancelled(t *testing.T) {
 	c, _ := New(Config{Endpoint: srv.URL, APIToken: testToken, WorkspaceID: "ws-1"})
 	ctx, cancel := context.WithCancel(context.Background())
 	c.wait = func(context.Context, time.Duration) error {
-		cancel() // simulate the operation being cancelled during backoff
+		cancel() // simulate the operation being canceled during backoff
 		return context.Canceled
 	}
 	if _, err := c.Do(ctx, "GET", "/sdk/flows", nil); err == nil {

@@ -43,7 +43,7 @@ import (
 // exception it names is tests that share state or cannot run concurrently, and these do both:
 //
 // 1. Every test runs against ONE shared workspace, alongside colleagues' resources.
-// 2. The service enforces a CREATE RATE LIMIT that this provider already has to serialise around
+// 2. The service enforces a CREATE RATE LIMIT that this provider already has to serialize around
 // (`serializedCreate` in create_rate_limit.go). Running the suite in parallel would multiply the
 // retries it exists to avoid.
 //
@@ -52,7 +52,7 @@ import (
 // accWorkspaceID is the workspace the suite runs against, for configs that must name it explicitly.
 //
 // Read from the environment rather than hardcoded: the suite already requires ACXD_WORKSPACE_ID (see
-// testAccPreCheck), and a literal here would bind the tests to one account. Honours the pre-rename
+// testAccPreCheck), and a literal here would bind the tests to one account. Honors the pre-rename
 // spelling for the same reason the provider does.
 func accWorkspaceID() string {
 	v, _ := lookupEnvWithLegacy("ACXD_WORKSPACE_ID")
@@ -65,7 +65,7 @@ func accWorkspaceID() string {
 // TestAccRole covers acxd_role: create, update, import.
 //
 // Roles are TEAM-level, so this reads and writes the same collection every workspace sees — which is
-// exactly why the fixture name is `zzprobe`-prefixed and the sweeper recognises it.
+// exactly why the fixture name is `zzprobe`-prefixed and the sweeper recognizes it.
 func TestAccRole(t *testing.T) {
 	skipUnlessAcc(t)
 	const name = "zzprobe Acc Role"

@@ -31,7 +31,7 @@ func TestContextVariableValueRoundTrips(t *testing.T) {
 		"",
 		// Added after the CloudFormation side was reviewed and these cases were found missing there.
 		// Every one round-trips exactly here, including the three the Jackson implementation
-		// normalises (1e10, 1E+10, 1.50) and the exponent it cannot represent at all (1e400).
+		// normalizes (1e10, 1E+10, 1.50) and the exponent it cannot represent at all (1e400).
 		"0.1234567890123456789",
 		"1e10",
 		"1E+10",
@@ -75,7 +75,7 @@ func TestNullLiteralSurvives(t *testing.T) {
 
 // json.Unmarshal rejects trailing content, which is what keeps "42 43" from being sent as the number
 // 42 with "43" silently dropped. This asserts that rather than assuming it, because the equivalent on
-// the CloudFormation side needs an explicit Jackson flag to get the same behaviour -- so it is a real
+// the CloudFormation side needs an explicit Jackson flag to get the same behavior -- so it is a real
 // difference between the two implementations, not something to take for granted.
 func TestContextVariableValueDoesNotTruncate(t *testing.T) {
 	for _, in := range []string{"42 43", "true false", "{} {}", "[1] [2]"} {
@@ -99,7 +99,7 @@ func TestStructuredValuesNormaliseToCompact(t *testing.T) {
 	for _, tc := range []struct{ written, want string }{
 		{`{"a": 1, "b": 2}`, `{"a":1,"b":2}`},
 		{`[1, 2]`, `[1,2]`},
-		// Key order normalises too, which is the half that IS a fix: the service is free to return a
+		// Key order normalizes too, which is the half that IS a fix: the service is free to return a
 		// Document's keys in any order, and without normalisation that alone would report drift.
 		{`{"b":2,"a":1}`, `{"a":1,"b":2}`},
 	} {
@@ -141,7 +141,7 @@ func TestContextVariableValueParsesJSON(t *testing.T) {
 	}
 }
 
-// The request body must be stable across applies. Go randomises map iteration order, so without the
+// The request body must be stable across applies. Go randomizes map iteration order, so without the
 // sort a no-op apply would produce a different body every time -- which makes request logs useless
 // for telling a real change from noise.
 func TestContextVariablesBodyIsSorted(t *testing.T) {
@@ -165,7 +165,7 @@ func TestContextVariablesBodyIsSorted(t *testing.T) {
 	}
 }
 
-// Both collections must serialise to an empty array rather than nil: the deploy handler requires the
+// Both collections must serialize to an empty array rather than nil: the deploy handler requires the
 // keys to be present, and it is what makes removing every value from a config actually clear them
 // rather than leaving the previous set in place.
 func TestEmptyCollectionsSerialiseAsArraysNotNull(t *testing.T) {

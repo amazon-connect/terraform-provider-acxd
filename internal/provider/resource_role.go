@@ -123,7 +123,7 @@ func (r *roleResource) Schema(_ context.Context, _ resource.SchemaRequest, resp 
 						"permission_id": schema.StringAttribute{
 							Required: true,
 							MarkdownDescription: "Permission identifier, e.g. `ds:CreateFlow`. " +
-								"`data.acxd_role_permissions` lists the catalogue, about 200 values, all " +
+								"`data.acxd_role_permissions` lists the catalog, about 200 values, all " +
 								"`ds:`-prefixed.\n\n" +
 								"**These are not IAM actions**; they are ACXD's own permission strings, evaluated " +
 								"by ACXD, and nothing here reaches IAM or can be scoped by an IAM policy.\n\n" +
@@ -169,7 +169,7 @@ func (r *roleResource) Schema(_ context.Context, _ resource.SchemaRequest, resp 
 					"`acxd_guardrail.behavior_json` and `acxd_modality.properties_json` are JSON. Drift " +
 					"inside this subtree is not detected.",
 				// jsonSemanticEquality, as every other JSON attribute here uses: it stops a
-				// re-serialisation with different key order or whitespace from reading as a change.
+				// re-serialization with different key order or whitespace from reading as a change.
 				PlanModifiers: []planmodifier.String{jsonSemanticEquality{}},
 			},
 			"created_at": schema.StringAttribute{Computed: true, MarkdownDescription: "Service-assigned creation timestamp."},
@@ -278,7 +278,7 @@ func (m *roleModel) hydrate(b map[string]any) {
 	// against the declared one, and it returns the prior value untouched for anything that is not a
 	// `map[string]any`. `conditionCatalog` is an ARRAY, so calling it here would look like drift
 	// detection and quietly do nothing. Better to not claim it: an out-of-band edit to the
-	// condition catalogue is invisible to `plan`, which is stated in the attribute description.
+	// condition catalog is invisible to `plan`, which is stated in the attribute description.
 }
 
 // hydrateRolePermissions converts the wire form of a permission list. Shared by the import path and

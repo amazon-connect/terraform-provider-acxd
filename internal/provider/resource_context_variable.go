@@ -90,7 +90,7 @@ func (r *contextAttributeResource) Schema(_ context.Context, _ resource.SchemaRe
 			},
 			"fields_json": schema.StringAttribute{
 				Optional:           true,
-				DeprecationMessage: "Use the typed `type`, `schema_json` and `disallow_external_modification` attributes instead. `fields_json` still works and will be removed in v1.0.",
+				DeprecationMessage: "Use the typed `type`, `schema_json` and `disallow_external_modification` attributes instead. `fields_json` still works and will be removed in the next major version.",
 				// Sensitive because it is a FREE-FORM passthrough: whatever the user puts in
 				// it is merged verbatim into the request body, so the provider cannot know
 				// whether it holds secret material. The rule this provider follows: an

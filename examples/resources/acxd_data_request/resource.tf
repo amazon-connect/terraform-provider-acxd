@@ -34,7 +34,7 @@ resource "acxd_data_request" "get_policy" {
     send_context = true
     url          = var.policy_webhook_url
 
-    # Set BOTH environments. The runtime ignores unrecognised environment names, and the
+    # Set BOTH environments. The runtime ignores unrecognized environment names, and the
     # Test-widget Simulator calls `development`, so leaving it empty makes every call a
     # silent no-op with no error anywhere.
     environments = {

@@ -185,13 +185,11 @@ can show a destroy-and-recreate of a **live, deployed agent**.
 This applies to computed attributes too, and to nested attribute names inside
 `slot_types`, `values`, and friends.
 
-#### Removing a deprecated attribute at v1.0 needs no `Version:` bump
+#### Removing a deprecated attribute needs no `Version:` bump
 
-Three attributes are deprecated and slated for removal at v1.0 — `settings_json` on
-`acxd_application`, `webhook_json` on `acxd_data_request`, `fields_json` on
-`acxd_context_variable` — and the `acxd_context_attribute` resource type goes with them.
-The instinct when deleting them is to bump the resource's schema `Version:` and add an
-`UpgradeState`. Do neither.
+Two attributes are deprecated, `settings_json` on `acxd_application` and `fields_json` on
+`acxd_context_variable`, and can only be removed in a major version. The instinct when deleting
+one is to bump the resource's schema `Version:` and add an `UpgradeState`. Do neither.
 
 When the state version Terraform sends equals the schema's current version, the framework
 never reaches a provider-defined upgrader. `UpgradeResourceState` takes a passthrough
@@ -207,14 +205,7 @@ Bumping `Version` without a matching `StateUpgrader` is not merely redundant, it
 actively harmful. The same function then falls through to the upgrader path, and for a
 resource that does not implement `ResourceWithUpgradeState` it returns the hard error
 "Unable to Upgrade Resource State ... implemented without an UpgradeState() method".
-Everyone holding version-0 state — including the live agent config in
-a live-agent import — would be unable to plan at all.
-
-For the `acxd_context_attribute` removal, `UpgradeState` is structurally inapplicable
-anyway: deleting a resource *type* leaves no schema for the framework to upgrade state
-into. The migration path there is a state-only move,
-`terraform state mv acxd_context_attribute.x acxd_context_variable.x`, which is what the
-deprecation text in `internal/provider/resource_context_variable.go` already tells users.
+Everyone holding version-0 state would be unable to plan at all.
 
 `TestDataRequestWebhookMigrationIsAdditive` in
 `internal/provider/data_request_webhook_test.go` asserts `Schema.Version` is still 0 — for

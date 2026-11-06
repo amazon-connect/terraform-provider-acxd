@@ -34,7 +34,7 @@ package provider
 // without its AI description and with en-US only on every trigger change, with no diagnostic.
 // `replace_triggered_by` is configuration, so it repeats with no operator in the loop, which is why
 // the docs tell a flow that uses it to declare `ai_description` and `language_codes`. Carrying the
-// values over in private state is the only provider-side fix, and it rests on core behaviour no
+// values over in private state is the only provider-side fix, and it rests on core behavior no
 // document promises.
 //
 // Every value is read with GetAttribute rather than Get into a flowModel: slot_types is a

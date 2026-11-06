@@ -174,7 +174,8 @@ curl -s -o /dev/null -w '%{http_code}\n' -H "x-api-key: $ACXD_SDK_API_TOKEN" \
 ```
 
 Because **a key does not expire**, a 401 almost never means a stale key — check the workspace id and
-the region first. The provider runs this check itself at configure time and says which it is.
+the region first. When `workspace_id` is set on the provider, the provider runs this check itself at
+configure time and, on a `401`, warns with all three possible causes.
 
 **Workspace ids are discoverable.** `data.acxd_workspaces` lists the workspaces your key can reach, and
 `acxd_workspace` can create one, with nothing but a key and a region.

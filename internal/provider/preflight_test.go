@@ -25,7 +25,7 @@ import (
 // Nothing caught it. The unit suite passed, the acceptance suite passed (it has real
 // credentials, so the branch never fired), and the break only appeared when the quickstart
 // in README.md was run by hand. Hence a test at the severity level rather than the message
-// level: the message can be reworded freely, but the severity is a behavioural contract.
+// level: the message can be reworded freely, but the severity is a behavioral contract.
 
 // preflightDiags runs the preflight against a stub gateway and returns what it reported.
 func preflightDiags(t *testing.T, status int, body string) diag.Diagnostics {

@@ -18,7 +18,7 @@ export TF_VAR_webhook_shared_secret=<the secret your webhook expects>
 terraform init && terraform apply
 ```
 
-No `-parallelism` flag is needed: the provider serialises the creates that trip the service's
+No `-parallelism` flag is needed: the provider serializes the creates that trip the service's
 create-rate limit.
 
 `webhook_shared_secret` has no default on purpose — it is a real credential, and a default would

@@ -19,7 +19,7 @@ func decodeDiff(t *testing.T, s string) map[string]any {
 	return m
 }
 
-// A real response with one modified flow, captured live and neutralised only in the flow id.
+// A real response with one modified flow, captured live and neutralized only in the flow id.
 const diffOneChangedFlow = `{"application":{"bot":{"properties":[],"settings":[],"modifiedSlots":[],
  "modifiedVariables":[],"modifiedActions":[],"attachedIntents":[],"detachedIntents":[],
  "modifiedIntents":[{"intentId":"exampleMainMenu","languageDependent":[],"attachedSlots":[],
@@ -45,13 +45,13 @@ func TestDiffHasChangesSeesUnknownCategories(t *testing.T) {
 	body := decodeDiff(t, `{"application":{"bot":{"modifiedIntents":[],
 	 "modifiedSomethingWeHaveNeverHeardOf":[{"id":"x"}]}}}`)
 	if !diffHasChanges(body) {
-		t.Error("an unrecognised non-empty change list must still count as a change")
+		t.Error("an unrecognized non-empty change list must still count as a change")
 	}
 }
 
 // A body that is not the expected shape must not be read as "nothing changed" either — but
 // has_changes cannot invent a change from nothing, so the honest answer is false and the caller
-// still has diff_json. This pins the behaviour so a later refactor states its choice deliberately.
+// still has diff_json. This pins the behavior so a later refactor states its choice deliberately.
 func TestDiffHasChangesOnUnexpectedShape(t *testing.T) {
 	for name, body := range map[string]string{
 		"empty":       `{}`,

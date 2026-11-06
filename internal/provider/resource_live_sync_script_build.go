@@ -5,7 +5,7 @@ package provider
 
 // liveSyncScriptBuildResource cuts an immutable build of a live sync script.
 //
-// The same shape as `acxd_application_build`, and for the same reasons: a build is an ACTION modelled
+// The same shape as `acxd_application_build`, and for the same reasons: a build is an ACTION modeled
 // as a resource, keyed on a `content_hash` the caller computes, because Terraform has no first-class
 // way to say "run this again when that changed". Every attribute is ForceNew — there is no
 // UpdateLiveSyncScriptBuild, so a change means a new build.

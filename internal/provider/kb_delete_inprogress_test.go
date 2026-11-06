@@ -11,7 +11,7 @@ import (
 )
 
 // kbOperationInProgress decides whether `terraform destroy` waits or fails, so a status it does not
-// recognise leaves a dangling knowledge base and a stuck state entry.
+// recognize leaves a dangling knowledge base and a stuck state entry.
 //
 // It was written against the 400 observed and keyed on `res.Status != 400`. The service
 // also uses 409 for the same transient state, which surfaced in a live acceptance run:

@@ -31,7 +31,7 @@ Lists workspaces reachable by the configured API key, so a workspace id can be l
 data "acxd_workspaces" "all" {}
 
 # Names are not unique, so match on the count rather than taking the first element. `one()` returns
-# null for an empty list and ERRORS for more than one, which is the behaviour you want here: a silent
+# null for an empty list and ERRORS for more than one, which is the behavior you want here: a silent
 # wrong workspace is far worse than a failed plan.
 locals {
   sandbox_workspace_id = one([

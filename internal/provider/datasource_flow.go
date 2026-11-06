@@ -25,7 +25,7 @@ import (
 // The read-only direction changes one rule from the resources: a resource that
 // cannot verify existence must PRESERVE state (never infer deletion — see the
 // `existence` tri-state in refresh_helpers.go). A data source has no state to
-// preserve, so the equivalent safe behaviour is to FAIL LOUDLY. Returning an
+// preserve, so the equivalent safe behavior is to FAIL LOUDLY. Returning an
 // empty/zero result on an inconclusive API call would silently feed nulls into
 // whatever config interpolated it, so every path below either resolves a real
 // object or emits an error diagnostic.

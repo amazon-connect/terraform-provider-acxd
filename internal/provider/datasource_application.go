@@ -214,7 +214,7 @@ func (d *applicationDataSource) Read(ctx context.Context, req datasource.ReadReq
 				fmt.Sprintf("`settings_json` and `flow_ids` are null — the ListApplications summary shape "+
 					"omits them. `id`, `name` and `description` are accurate. A %d here is usually the known "+
 					"pre-GA validator bug (the path-param validator checked the UUID against a name pattern); it is fixed, and "+
-					"this data source no longer depends on either behaviour.\n\n"+
+					"this data source no longer depends on either behavior.\n\n"+
 					"GET-by-id: %s", res.Status, err))
 			d.setFromBody(ctx, &m, id, summary, false)
 			resp.Diagnostics.Append(resp.State.Set(ctx, &m)...)

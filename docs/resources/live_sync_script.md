@@ -91,7 +91,7 @@ output "browser_key" {
 - `description` (String) Human description, up to 200 printable ASCII characters. Non-ASCII is rejected by the service.
 - `language_codes` (List of String) Languages this script serves, e.g. `["en-US"]`. Server-defaulted, so it reads back populated even when omitted.
 - `main_language_code` (String) Primary language, e.g. `en-US`. Defaults to `en-US` server-side, so this reads back populated even when omitted.
-- `metadata` (Attributes) Organisational metadata: a folder-style `path` and up to five free-form tags. (see [below for nested schema](#nestedatt--metadata))
+- `metadata` (Attributes) Organizational metadata: a folder-style `path` and up to five free-form tags. (see [below for nested schema](#nestedatt--metadata))
 - `workspace_id` (String) Workspace this resource lives in, sent as `x-workspace-id`. Defaults to the provider's `workspace_id`; set it here to place this resource in a different workspace, which is how one configuration can span several — including a workspace created by `acxd_workspace` **in the same apply**.
 
 **Changing this forces replacement.** The API has no move-between-workspaces operation, and a workspace is the tenancy boundary, so a different workspace means a different object. Terraform destroys and recreates rather than updating in place.
@@ -163,7 +163,7 @@ Optional:
 Optional:
 
 - `path` (String) Folder-style path, up to 512 characters.
-- `tags` (List of String) Up to five tags, each 1–256 characters. These are organisational labels, not analytics tags.
+- `tags` (List of String) Up to five tags, each 1–256 characters. These are organizational labels, not analytics tags.
 
 ## Import
 

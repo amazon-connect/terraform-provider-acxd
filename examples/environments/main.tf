@@ -112,7 +112,7 @@ resource "acxd_data_request" "get_policy" {
 # `file()` rather than a heredoc is the whole point. The bytes on disk are what move from
 # development to production, so "the same flow" is a fact about the repository instead of a claim
 # about two blocks of JSON someone kept in sync by hand. A diff of flows/ is a complete diff of
-# conversational behaviour.
+# conversational behavior.
 #
 # `nodes_json` is ForceNew, so editing the file REPLACES the flow. That is why the build below hashes
 # it: a replaced flow with no new build leaves the deployed build serving the old graph.

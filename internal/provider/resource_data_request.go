@@ -26,7 +26,7 @@ import (
 // The SDK does not support a version field at all. So
 // this is not a provider workaround for a dropped field, as it was once
 // described: setting it has no effect on the wire. It stays because
-// `webhook_json` must pass unmodelled keys through, and because Read never
+// `webhook_json` must pass unmodeled keys through, and because Read never
 // refreshes the typed block, so a configured value is stable rather than
 // diff-churning.
 //
@@ -110,7 +110,7 @@ func (r *dataRequestResource) Schema(_ context.Context, _ resource.SchemaRequest
 				Sensitive: true,
 				// NOT DEPRECATED. It was, with "will be removed in v1.0", but it is the only way to configure
 				// the webhook shapes the typed block does not model: MCP and `provider`. Flow-module data
-				// requests (GA 2026-10-27) are modelled by the typed block since the SDK model restored them
+				// requests (GA 2026-10-27) are modeled by the typed block since the SDK model restored them
 				// (2026-10-29), but import still lands them here (hydrateImportedWebhook), as it does MCP and
 				// `provider`. Prefer the typed block where it fits.
 				MarkdownDescription: "Webhook config as JSON, passed through verbatim. **Use it for the webhook shapes the typed `webhook` " +
@@ -118,7 +118,7 @@ func (r *dataRequestResource) Schema(_ context.Context, _ resource.SchemaRequest
 					"does importing a flow-module data request (`implementation = \"flow-module\"`), although the typed block's " +
 					"`flow_module` now models those. For `external`, `inline-static` and `flow-module` webhooks prefer the typed " +
 					"block, which validates `method`/`implementation` at plan time and marks only header values sensitive. Set exactly " +
-					"one of the two. Note the service silently ACCEPTS AND IGNORES keys it does not recognise, so a typo here returns " +
+					"one of the two. Note the service silently ACCEPTS AND IGNORES keys it does not recognize, so a typo here returns " +
 					"success and changes nothing. Marked sensitive as a whole: `headers[]` typically holds shared secrets.",
 				PlanModifiers: []planmodifier.String{jsonSemanticEquality{}},
 			},

@@ -108,12 +108,12 @@ func (r *workspaceResource) Schema(_ context.Context, _ resource.SchemaRequest, 
 			"workspace_id": schema.StringAttribute{
 				Optional:           true,
 				Computed:           true,
-				DeprecationMessage: "workspace_id has no effect on acxd_workspace and will be removed in v1.0. Creating a workspace no longer requires an existing one.",
+				DeprecationMessage: "workspace_id has no effect on acxd_workspace and will be removed in the next major version. Creating a workspace no longer requires an existing one.",
 				MarkdownDescription: "**Deprecated and ignored.** Creating a workspace needs no other workspace — " +
 					"`POST /sdk/workspaces` is team-scoped and answers with an API token alone.\n\n" +
 					"It exists because the SDK front door once required `x-workspace-id` on every `/sdk/*` " +
 					"route, including workspace creation. Retained so configurations written against that " +
-					"behaviour keep working; it selects nothing. Removed at v1.0.\n\n" +
+					"behavior keep working; it selects nothing. It will be removed in the next major version.\n\n" +
 					"This is not this workspace's own id — that is `id`.",
 				PlanModifiers: []planmodifier.String{stringplanmodifier.UseStateForUnknown()},
 			},

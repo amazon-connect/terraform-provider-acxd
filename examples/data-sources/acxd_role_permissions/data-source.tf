@@ -1,18 +1,18 @@
 # Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved.
 # SPDX-License-Identifier: Apache-2.0
 
-# The catalogue of permission ids acxd_role accepts. `type` defaults to "studio",
-# which is the only value that returns a catalogue today.
+# The catalog of permission ids acxd_role accepts. `type` defaults to "studio",
+# which is the only value that returns a catalog today.
 data "acxd_role_permissions" "all" {}
 
-# TWO NAMINGS, AS OF 2026-10. This catalogue still lists the service's older ids for
+# TWO NAMINGS, AS OF 2026-10. This catalog still lists the service's older ids for
 # flows, applications, data requests, slot types, modalities and live sync scripts. The
 # role API reads roles back with newer ids, so acxd_role must use those:
 #
-# acxd_flow -> ds:*Flow (catalogue: ds:*Tree, ds:*Intent)
-# acxd_application -> ds:*Application* (catalogue: ds:*Bot*)
-# acxd_data_request -> ds:*DataRequest (catalogue: ds:*Variable)
-# acxd_slot_type -> ds:*SlotType (catalogue: ds:*Slot)
+# acxd_flow -> ds:*Flow (catalog: ds:*Tree, ds:*Intent)
+# acxd_application -> ds:*Application* (catalog: ds:*Bot*)
+# acxd_data_request -> ds:*DataRequest (catalog: ds:*Variable)
+# acxd_slot_type -> ds:*SlotType (catalog: ds:*Slot)
 #
 # Knowledge bases, guardrails, secrets and analytics have the same ids in both.
 resource "acxd_role" "content_author" {

@@ -269,7 +269,7 @@ func keysOf(m map[string]any) []string {
 }
 
 // TestBuildWebhookBody_JSONPassthroughIsVerbatim: the JSON door must NOT be routed
-// through webhookModel. `mcp`, `provider` and `flowModule` are deliberately unmodelled,
+// through webhookModel. `mcp`, `provider` and `flowModule` are deliberately unmodeled,
 // so decoding into the typed struct would silently DELETE them — the same class of
 // silent-strip bug the provider exists to work around.
 func TestBuildWebhookBody_JSONPassthroughIsVerbatim(t *testing.T) {
@@ -394,7 +394,7 @@ func TestWebhookHeaderValueIsSensitive(t *testing.T) {
 			t.Errorf("%s.headers[].value MUST be Sensitive: it is where x-nlx-shared-secret lives, "+
 				"and per-field sensitivity is the entire reason this typed block exists", where)
 		}
-		// The neighbours must NOT be sensitive, or we are back to the all-or-nothing
+		// The neighbors must NOT be sensitive, or we are back to the all-or-nothing
 		// plan output that webhook_json already gives us.
 		if key, ok := list.NestedObject.Attributes["key"]; ok && key.IsSensitive() {
 			t.Errorf("%s.headers[].key should stay visible in plan output", where)
@@ -648,7 +648,7 @@ func TestWebhookEnvironmentKeysValidator(t *testing.T) {
 		}
 	})
 
-	t.Run("rejects an unrecognised environment name", func(t *testing.T) {
+	t.Run("rejects an unrecognized environment name", func(t *testing.T) {
 		// This is the highest-value check in the block: the runtime IGNORES unknown
 		// environment names, so `prod` deploys cleanly, leaves development empty, and
 		// every data request silently no-ops at conversation time.
@@ -694,7 +694,7 @@ func TestWebhookFrontDoorError(t *testing.T) {
 
 // Import must never retype a webhook whose configuration the typed block cannot hold: a flow-module
 // or MCP data request imported into the typed block would lose that configuration on the next apply.
-func TestImportedWebhookKeepsUnmodelledConfig(t *testing.T) {
+func TestImportedWebhookKeepsUnmodeledConfig(t *testing.T) {
 	cases := []struct {
 		name     string
 		webhook  map[string]any

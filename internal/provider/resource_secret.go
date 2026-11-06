@@ -104,7 +104,7 @@ func (r *secretResource) Schema(_ context.Context, _ resource.SchemaRequest, res
 			},
 			// No framework Default: the write path OMITS isSensitive when the config does not
 			// set it, so the value that lands is the service's, not ours. Declaring a default
-			// would start sending one — a behaviour change on a domain nothing has exercised
+			// would start sending one — a behavior change on a domain nothing has exercised
 			// live yet.
 			"is_sensitive": schema.BoolAttribute{
 				Optional: true,

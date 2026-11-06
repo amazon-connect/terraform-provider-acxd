@@ -123,8 +123,8 @@ func configuredString(v types.String) (string, bool) {
 //
 // One release of grace: the provider was called `nlx` until the service settled on ACXD as the
 // product name, and every shell profile, CI job and runbook written before then exports NLX_*.
-// Honouring those turns a baffling "workspace_id is required" into a fixable message, for six
-// lines. Removed at v1.0 along with the deprecated resource-type aliases.
+// Honoring those turns a baffling "workspace_id is required" into a fixable message, for six
+// lines. Removed in the next major version.
 func lookupEnvWithLegacy(env string) (value, legacyUsed string) {
 	if v := os.Getenv(env); v != "" {
 		return v, ""
@@ -213,7 +213,7 @@ func (p *acxdProvider) Configure(ctx context.Context, req provider.ConfigureRequ
 				"Deprecated environment variable "+legacy,
 				fmt.Sprintf("%s was read because %s is not set. The provider was renamed from "+
 					"`nlx` to `acxd` when the service settled on ACXD as the product name; rename "+
-					"the variable to %s. %s is removed at v1.0.", legacy, env, env, legacy))
+					"the variable to %s. %s stops working in the next major version.", legacy, env, env, legacy))
 		}
 		return val
 	}

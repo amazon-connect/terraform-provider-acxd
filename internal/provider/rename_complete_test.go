@@ -32,7 +32,7 @@ import (
 func TestRenameToACXD_NoNLXInUserFacingStrings(t *testing.T) {
 	// Legitimate occurrences. Each is a real wire-level or historical identifier, not prose:
 	//
-	// NLX_… pre-rename env var names, still honoured with a deprecation warning
+	// NLX_… pre-rename env var names, still honored with a deprecation warning
 	// NLX.… the defaultFlows key prefix the live the service service actually returns
 	// x-nlx-… a real HTTP header name in the insurance agent's webhooks
 	//
@@ -177,7 +177,7 @@ func TestRenameToACXD_NoNLXInDocs(t *testing.T) {
 // identifiers in published documentation are a privacy problem and they date the artifact.
 //
 // SKIPS RATHER THAN PASSES when $USER is unusable, and says so. A username of "root", "runner" or ""
-// (CI, containers) would either match everything or nothing; asserting against it would be theatre.
+// (CI, containers) would either match everything or nothing; asserting against it would be theater.
 func TestNoContributorUsernameInPublishedFiles(t *testing.T) {
 	user := strings.TrimSpace(os.Getenv("USER"))
 	if user == "" {

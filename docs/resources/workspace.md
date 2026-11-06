@@ -95,7 +95,7 @@ output "team_sandbox_workspace_id" {
 - `tags` (List of String) Free-form tags. A plain list of strings in this API, not key/value pairs (`WorkspaceTagList` is `list<String>`).
 - `workspace_id` (String, Deprecated) **Deprecated and ignored.** Creating a workspace needs no other workspace — `POST /sdk/workspaces` is team-scoped and answers with an API token alone.
 
-It exists because the SDK front door once required `x-workspace-id` on every `/sdk/*` route, including workspace creation. Retained so configurations written against that behaviour keep working; it selects nothing. Removed at v1.0.
+It exists because the SDK front door once required `x-workspace-id` on every `/sdk/*` route, including workspace creation. Retained so configurations written against that behavior keep working; it selects nothing. It will be removed in the next major version.
 
 This is not this workspace's own id — that is `id`.
 

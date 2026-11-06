@@ -52,7 +52,7 @@ output "step_count" {
 - `description` (String) Human description.
 - `language_codes` (List of String) Languages the script serves.
 - `main_language_code` (String) Primary language.
-- `metadata_json` (String) Organisational metadata (`path`, `tags`) as JSON.
+- `metadata_json` (String) Organizational metadata (`path`, `tags`) as JSON.
 - `name` (String) Script name.
 - `steps_json` (String) The script body as JSON. Typed on the `acxd_live_sync_script` resource, where plan-time validation is worth having; here it is a document to read with `jsondecode`.
 - `updated_at` (String) Last-modified timestamp.

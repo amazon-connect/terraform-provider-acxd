@@ -442,7 +442,7 @@ func (c *Client) Do(ctx context.Context, method, path string, body any) (*Respon
 			wait = sleepCtx
 		}
 		if werr := wait(ctx, d); werr != nil {
-			// Context cancelled mid-backoff: surface the last real result/error.
+			// Context canceled mid-backoff: surface the last real result/error.
 			break
 		}
 		totalWait += d
@@ -930,7 +930,7 @@ func newUUID() string {
 //
 // NOT AN EXPLOITABLE VULNERABILITY, stated plainly so nobody over-reads it: ids normally come from
 // the service or from a resource reference, so hostile input means an operator wrote it into their own
-// configuration, or a variable / remote state / data source fed it in. This is defence in depth, and
+// configuration, or a variable / remote state / data source fed it in. This is defense in depth, and
 // it closes a class the scanners cannot see — neither gosec nor govulncheck models URL construction.
 //
 // CRLF NEEDS NO CHECK HERE: net/http rejects a request line containing control characters outright, so

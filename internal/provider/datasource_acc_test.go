@@ -29,7 +29,7 @@ import (
 // what happened the first time the suite ran against a different workspace.
 //
 // Discovery keeps the property the pinning was for while making the suite portable. An explicit
-// override is still honoured per test, for anyone who wants to aim one at a specific record.
+// override is still honored per test, for anyone who wants to aim one at a specific record.
 //
 // Run with: TF_ACC=1 ACXD_SDK_API_TOKEN=… ACXD_WORKSPACE_ID=… go test ./internal/provider/ -run TestAccDataSource
 

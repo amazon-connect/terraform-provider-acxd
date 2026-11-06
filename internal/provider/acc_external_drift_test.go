@@ -35,7 +35,7 @@ import (
 // because an empty plan means the drift went unnoticed.
 
 // acxdExternalEditCheck changes one field of the live object out of band, so the refresh that follows
-// has something to notice. Modelled on acxdDisappearsCheck, mutating rather than deleting.
+// has something to notice. Modeled on acxdDisappearsCheck, mutating rather than deleting.
 type acxdExternalEditCheck struct {
 	resourceAddress string
 	idAttr          string

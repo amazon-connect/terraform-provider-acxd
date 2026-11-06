@@ -499,7 +499,7 @@ func TestDeriveLanguageCodes(t *testing.T) {
 // the list is a replacement the guard never sees: the create half is then planned from configuration
 // alone and drops what the configuration does not set, which is the defect the guard exists for.
 //
-// The pin is behavioural. It runs every top-level attribute's modifiers through an update that
+// The pin is behavioral. It runs every top-level attribute's modifiers through an update that
 // changes the configured value and asks which of them request replacement. It used to compare each
 // modifier's Description with plain RequiresReplace's, and that missed every conditional variant:
 // RequiresReplaceIfConfigured on ai_description, or listplanmodifier.RequiresReplace on

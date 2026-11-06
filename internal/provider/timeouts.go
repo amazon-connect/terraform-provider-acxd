@@ -39,7 +39,7 @@ import (
 // match the schema object EXACTLY — a struct carrying `delete` against a schema that only declares
 // `create` fails at apply with "Struct defines fields not found in object: delete". That constraint
 // is welcome here: it means the type system enforces the rule that a resource must not advertise a
-// timeout it does not honour.
+// timeout it does not honor.
 type timeoutsCreateModel struct {
 	Create types.String `tfsdk:"create"`
 }

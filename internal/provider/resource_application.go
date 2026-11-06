@@ -82,7 +82,7 @@ func (r *applicationResource) Schema(_ context.Context, _ resource.SchemaRequest
 				// Widening Required -> Optional is safe for existing state: configs that
 				// set it keep working unchanged.
 				Optional:            true,
-				DeprecationMessage:  "Use the typed `settings` block instead. `settings_json` still works and will be removed in v1.0.",
+				DeprecationMessage:  "Use the typed `settings` block instead. `settings_json` still works and will be removed in the next major version.",
 				MarkdownDescription: "**Deprecated** — use the typed `settings` block. Application settings as raw JSON (`languageCodes`, `defaultFlows`, `guardrails`, …); the server fills defaults for omitted keys. Refreshed on read for the keys you declare, so console edits show up in `terraform plan`.",
 				// Read hydrates this, and the SDK re-serializes settings with its own key
 				// ordering — without semantic comparison every refresh would leave a
@@ -174,7 +174,7 @@ func warnOnEmptyDefaultFlows(s *applicationSettingsModel, diags *diag.Diagnostic
 		"No trigger is configured, so the application will be created with NO default flows and "+
 			"will not respond to a conversation opening.\n\n"+
 			"The usual cause is using the WIRE key names. Terraform silently discards object "+
-			"attributes it does not recognise, so `\"ACXD.Welcome\" = { ... }` disappears without any "+
+			"attributes it does not recognize, so `\"ACXD.Welcome\" = { ... }` disappears without any "+
 			"error. Use the trigger names and let the provider add the prefix:\n\n"+
 			"    default_flows = {\n"+
 			"      welcome = { flow_id = acxd_flow.greet.flow_id }\n"+
@@ -598,7 +598,7 @@ func applyReadSettings(m *applicationModel, serverSettings any) {
 		//
 		// Found by adding an import step to TestAccApplication_typedSettingsConverges.
 		//
-		// WHAT THIS STILL CANNOT DO, so nobody mistakes it for exact: the service materialises every
+		// WHAT THIS STILL CANNOT DO, so nobody mistakes it for exact: the service materializes every
 		// ApplicationSettings default it has, so an imported application carries settings its config
 		// never declared. That is unavoidable — a faithful snapshot and "exactly what a minimal config
 		// would produce" are different things, and only the service knows the former. The import
@@ -621,7 +621,7 @@ func applyReadSettings(m *applicationModel, serverSettings any) {
 // warnOnTypedSettingsDrift reports out-of-band changes to `settings` when the TYPED form is used.
 //
 // The typed block is config-authoritative in steady state — Read does not copy server values into
-// it, because the service materialises every ApplicationSettings default and adopting those would
+// it, because the service materializes every ApplicationSettings default and adopting those would
 // add values the config cannot produce, which is a permanent diff no apply can settle. That is the
 // same call `nodes_json` makes. The cost is that a console edit to settings would otherwise be
 // completely silent.

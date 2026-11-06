@@ -25,7 +25,7 @@ import (
 // exercised live: TestAccTypedGuardrail creates one and
 // re-plans it empty. No import step, so the read path is less covered than the write path.
 // The example-insurance agent uses no guardrails, so nothing exercises one at conversation
-// time — enforcement behaviour is unverified, only the resource lifecycle.
+// time — enforcement behavior is unverified, only the resource lifecycle.
 //
 // Typed except for one field, deliberately: Enforcement.behavior is a Smithy UNION
 // (modifyBehavior | routeBehavior | …, exactly one variant depending on the action).

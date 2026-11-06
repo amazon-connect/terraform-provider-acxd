@@ -23,7 +23,7 @@ import (
 // them: a workspace's id is `workspaceId` here and `applicationId` in the console, while
 // `application` means an AGENT here and the console's own API calls that `bots`.
 //
-// That also explains the authorization behaviour that confused us for a day: an `x-api-key` is
+// That also explains the authorization behavior that confused us for a day: an `x-api-key` is
 // authorized at TEAM level, not per workspace, which is why one key reaches every workspace on the
 // instance and `x-workspace-id` selects a working context rather than a boundary.
 //

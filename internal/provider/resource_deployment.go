@@ -212,7 +212,7 @@ func (m *deploymentModel) analyticsTagsBody() []any {
 // way toDocument does on the CloudFormation side: valid JSON goes as JSON, anything else as a string.
 func (m *deploymentModel) contextVariablesBody() []any {
 	out := make([]any, 0, len(m.ContextVariables))
-	// Sorted so the request body is stable across applies; Go map iteration order is randomised, and
+	// Sorted so the request body is stable across applies; Go map iteration order is randomized, and
 	// an unstable body makes request logs and any future body-hash comparison useless.
 	keys := make([]string, 0, len(m.ContextVariables))
 	for k := range m.ContextVariables {
@@ -233,7 +233,7 @@ func (m *deploymentModel) contextVariablesBody() []any {
 //     it, 0.1234567890123456789 decodes to a float64 and is SENT as 0.12345678901234568 — the config's
 //     value truncated on the way to the service, not merely on the way back. It also keeps 1e10, 1E+10
 //     and 1.50 byte-exact, where float64 rewrites all three. (The CloudFormation side needs Jackson's
-//     USE_BIG_DECIMAL_FOR_FLOATS for the precision half and still normalises those three forms, so
+//     USE_BIG_DECIMAL_FOR_FLOATS for the precision half and still normalizes those three forms, so
 //     this is one place the provider is the more faithful of the two.)
 //   - d.More() reproduces what json.Unmarshal gives for free and a Decoder does not: rejection of
 //     input that parses and then continues. Without it "42 43" decodes to 42 and "43" is silently
@@ -379,7 +379,7 @@ func (r *deploymentResource) Update(ctx context.Context, req resource.UpdateRequ
 	}
 	// This redeploy polls with the CREATE timeout, while the schema advertises only
 	// `timeouts { create }`: setting `create` is the way to give a slow redeploy more room,
-	// and it governs both paths. Honouring a separate `update` needs a third per-shape model
+	// and it governs both paths. Honoring a separate `update` needs a third per-shape model
 	// in timeouts.go (which explains why one model per shape is mandatory — a struct field
 	// the schema does not declare fails the apply outright), so the asymmetry is recorded
 	// here rather than papered over with a timeout the resource advertises and ignores.

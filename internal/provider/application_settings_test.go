@@ -50,10 +50,10 @@ func TestResolveDefaultFlowKeyPrefix(t *testing.T) {
 	}{
 		{"", "ACXD.", "the default: every live workspace observed uses ACXD.*"},
 		{"NLX.", "NLX.", "the escape hatch must beat the default, for the legacy beta gateway"},
-		{"ACXD.", "ACXD.", "an explicit value equal to the default is still honoured verbatim"},
-		{"NLX", "NLX.", "a missing trailing dot is a typo, not an intent: normalise rather than reject"},
+		{"ACXD.", "ACXD.", "an explicit value equal to the default is still honored verbatim"},
+		{"NLX", "NLX.", "a missing trailing dot is a typo, not an intent: normalize rather than reject"},
 		{"  NLX.  ", "NLX.", "surrounding whitespace is trimmed"},
-		{"CUSTOM.", "CUSTOM.", "an unrecognised prefix passes through: the service, not this provider, is the authority"},
+		{"CUSTOM.", "CUSTOM.", "an unrecognized prefix passes through: the service, not this provider, is the authority"},
 	}
 	for _, tc := range tests {
 		t.Run(tc.explicit+"->"+tc.want, func(t *testing.T) {

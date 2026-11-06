@@ -86,7 +86,7 @@ func (r *createRetry) Error() string { return r.err.Error() }
 func (r *createRetry) Unwrap() error { return r.err }
 
 // createFailure is a failed create request together with the response it got, so serializedCreate
-// can classify it by status and honour its Retry-After instead of parsing error text. res is nil when
+// can classify it by status and honor its Retry-After instead of parsing error text. res is nil when
 // no response arrived.
 type createFailure struct {
 	res *client.Response

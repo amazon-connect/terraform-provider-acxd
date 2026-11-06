@@ -185,7 +185,6 @@ Designer).
   `terraform import`; omitted, each keeps the flow's current value. The order of `language_codes` is
   not significant: the same codes in another order plan no change, so an import whose configuration
   lists them in another order than the service still has an empty first plan.
-- `acxd_context_attribute` as a deprecated alias for `acxd_context_variable`.
 - Examples: a minimal agent (`examples/`), a complete 41-resource agent (`examples/full/`) and one
   agent across four environments from a single configuration (`examples/environments/`).
 - `scripts/install.sh`, which builds a release from its tagged source after verifying the source

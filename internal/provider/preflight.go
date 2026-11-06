@@ -97,7 +97,7 @@ type preflightInputs struct {
 
 // preflightApplication returns everything wrong with the references in an application's flows.
 //
-// Findings are sorted, because Go map iteration is randomised and a gate whose message reorders between
+// Findings are sorted, because Go map iteration is randomized and a gate whose message reorders between
 // runs is one people stop reading.
 func preflightApplication(in preflightInputs) []flowFinding {
 	var out []flowFinding

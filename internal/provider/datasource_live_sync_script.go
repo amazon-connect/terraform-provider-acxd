@@ -85,7 +85,7 @@ func (d *liveSyncScriptDataSource) Schema(_ context.Context, _ datasource.Schema
 			},
 			"metadata_json": schema.StringAttribute{
 				Computed:            true,
-				MarkdownDescription: "Organisational metadata (`path`, `tags`) as JSON.",
+				MarkdownDescription: "Organizational metadata (`path`, `tags`) as JSON.",
 			},
 			"created_at": schema.StringAttribute{Computed: true, MarkdownDescription: "Creation timestamp."},
 			"updated_at": schema.StringAttribute{Computed: true, MarkdownDescription: "Last-modified timestamp."},

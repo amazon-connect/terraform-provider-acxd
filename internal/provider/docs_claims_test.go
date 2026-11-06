@@ -63,7 +63,7 @@ func resourceDocPages(t *testing.T) map[string]string {
 		// scan _test.go files unless it is passed -tests, and semgrep's copy of the rule has no such
 		// exclusion. So this is suppressed on the authority of the tool that owns the rule.
 		//
-		// The directive MUST be the last line before the call: semgrep only honours nosemgrep on the
+		// The directive MUST be the last line before the call: semgrep only honors nosemgrep on the
 		// line immediately above the finding, or trailing on the same line. Placing it at the top of
 		// this comment did nothing and the finding stayed in the report.
 		// nosemgrep: gosec.G304-1

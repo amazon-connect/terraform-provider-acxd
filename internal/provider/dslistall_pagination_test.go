@@ -105,7 +105,7 @@ func TestDsListAllPagination(t *testing.T) {
 		}))
 		defer srv.Close()
 		if _, err := dsListAll(t.Context(), newClient(t, srv.URL), "/sdk/things"); err == nil {
-			t.Error("an unrecognised body read as an empty list; that is a false 'nothing exists'")
+			t.Error("an unrecognized body read as an empty list; that is a false 'nothing exists'")
 		}
 	})
 }

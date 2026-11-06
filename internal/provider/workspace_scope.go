@@ -33,7 +33,7 @@ import (
 // THE PRECEDENT IS `project` IN THE GOOGLE PROVIDER, and it is worth following closely because the
 // shape has been load-tested for a decade: optional on every resource, inherited from the provider
 // when absent, and recorded in state either way so you can always see where an object actually
-// lives. Two behaviours fall out of that and both are deliberate:
+// lives. Two behaviors fall out of that and both are deliberate:
 //
 // - Optional AND Computed. Omitted means "inherit", not "empty", and Create writes the resolved
 // value back. Without Computed, state would say null and could not answer "which workspace is

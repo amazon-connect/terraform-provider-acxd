@@ -66,7 +66,7 @@ resource "acxd_application" "insurance" {
 
     # The provider keys these on the wire with the prefix the target stage actually accepts
     # (live workspaces use `ACXD.`; only the legacy beta gateway used `NLX.`). That matters because the service accepts an
-    # unrecognised key silently, so a wrong prefix yields an agent that never greets anybody
+    # unrecognized key silently, so a wrong prefix yields an agent that never greets anybody
     # rather than an error; `key_prefix` is the escape hatch if your workspace agrees with
     # neither convention.
     default_flows = {
@@ -250,7 +250,7 @@ Required:
 Optional:
 
 - `project_id` (String) Identifier of the external localization project this language is translated in. Empty string when unset, which is the model's own default.
-- `region` (String, Deprecated) **Deprecated and ignored.** Removed from the ACXD model on The service is always Global and `eu` was never supported. This provider no longer sends it. Remove it from your configuration.
+- `region` (String, Deprecated) **Deprecated and ignored.** The ACXD API no longer has this field: the service is always Global and `eu` was never supported. This provider no longer sends it. Remove it from your configuration.
 - `use_lex3p_asr` (Boolean) Use the Lex third-party speech-recognition engine for this language instead of the default ASR. Voice modality only.
 - `use_native_language` (Boolean, Deprecated) **Deprecated and inert.** Ran the conversation in this language natively rather than translating to and from the application's primary `language_code`. The service removed the field — it is accepted and silently dropped, so setting it does nothing. Verified 2026-08-29: a create that sends it reads back without it.
 - `voice` (String) Text-to-speech voice for this language, as the underlying speech service names it. Voice modality only; ignored for chat.

@@ -3,21 +3,21 @@
 page_title: "acxd_role_permissions Data Source - acxd"
 subcategory: ""
 description: |-
-  The catalogue of permission ids for acxd_role.permissions[].permission_id, about 200 values for studio, none of them guessable.
+  The catalog of permission ids for acxd_role.permissions[].permission_id, about 200 values for studio, none of them guessable.
   These are not IAM actions. ds:* strings are ACXD's own permission identifiers, evaluated by ACXD; they never reach IAM and cannot be scoped by an IAM policy or SCP.
-  As of 2026-10 this catalogue still lists the service's older ids for flows, applications, data requests, slot types, modalities and live sync scripts (ds:CreateTree, ds:CreateBot, ds:CreateVariable, …). acxd_role must use the newer ids the role API returns (ds:CreateFlow, ds:CreateApplication, ds:CreateDataRequest, …); the mapping is in acxd_role's documentation. Ids outside those families, such as ds:ViewAnalytics or ds:CreateKnowledgeBase, are the same in both.
-  The catalogue does not say which permissions depend on others — entries carry only id, name, description and category. The service enforces dependencies when a role is used, not when it is created; see acxd_role.
+  As of 2026-10 this catalog still lists the service's older ids for flows, applications, data requests, slot types, modalities and live sync scripts (ds:CreateTree, ds:CreateBot, ds:CreateVariable, …). acxd_role must use the newer ids the role API returns (ds:CreateFlow, ds:CreateApplication, ds:CreateDataRequest, …); the mapping is in acxd_role's documentation. Ids outside those families, such as ds:ViewAnalytics or ds:CreateKnowledgeBase, are the same in both.
+  The catalog does not say which permissions depend on others — entries carry only id, name, description and category. The service enforces dependencies when a role is used, not when it is created; see acxd_role.
 ---
 
 # acxd_role_permissions (Data Source)
 
-The catalogue of permission ids for `acxd_role.permissions[].permission_id`, about 200 values for `studio`, none of them guessable.
+The catalog of permission ids for `acxd_role.permissions[].permission_id`, about 200 values for `studio`, none of them guessable.
 
 **These are not IAM actions.** `ds:*` strings are ACXD's own permission identifiers, evaluated by ACXD; they never reach IAM and cannot be scoped by an IAM policy or SCP.
 
-**As of 2026-10 this catalogue still lists the service's older ids** for flows, applications, data requests, slot types, modalities and live sync scripts (`ds:CreateTree`, `ds:CreateBot`, `ds:CreateVariable`, …). `acxd_role` must use the newer ids the role API returns (`ds:CreateFlow`, `ds:CreateApplication`, `ds:CreateDataRequest`, …); the mapping is in `acxd_role`'s documentation. Ids outside those families, such as `ds:ViewAnalytics` or `ds:CreateKnowledgeBase`, are the same in both.
+**As of 2026-10 this catalog still lists the service's older ids** for flows, applications, data requests, slot types, modalities and live sync scripts (`ds:CreateTree`, `ds:CreateBot`, `ds:CreateVariable`, …). `acxd_role` must use the newer ids the role API returns (`ds:CreateFlow`, `ds:CreateApplication`, `ds:CreateDataRequest`, …); the mapping is in `acxd_role`'s documentation. Ids outside those families, such as `ds:ViewAnalytics` or `ds:CreateKnowledgeBase`, are the same in both.
 
-**The catalogue does not say which permissions depend on others** — entries carry only id, name, description and category. The service enforces dependencies when a role is used, not when it is created; see `acxd_role`.
+**The catalog does not say which permissions depend on others** — entries carry only id, name, description and category. The service enforces dependencies when a role is used, not when it is created; see `acxd_role`.
 
 ## Example Usage
 
@@ -25,18 +25,18 @@ The catalogue of permission ids for `acxd_role.permissions[].permission_id`, abo
 # Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved.
 # SPDX-License-Identifier: Apache-2.0
 
-# The catalogue of permission ids acxd_role accepts. `type` defaults to "studio",
-# which is the only value that returns a catalogue today.
+# The catalog of permission ids acxd_role accepts. `type` defaults to "studio",
+# which is the only value that returns a catalog today.
 data "acxd_role_permissions" "all" {}
 
-# TWO NAMINGS, AS OF 2026-10. This catalogue still lists the service's older ids for
+# TWO NAMINGS, AS OF 2026-10. This catalog still lists the service's older ids for
 # flows, applications, data requests, slot types, modalities and live sync scripts. The
 # role API reads roles back with newer ids, so acxd_role must use those:
 #
-# acxd_flow -> ds:*Flow (catalogue: ds:*Tree, ds:*Intent)
-# acxd_application -> ds:*Application* (catalogue: ds:*Bot*)
-# acxd_data_request -> ds:*DataRequest (catalogue: ds:*Variable)
-# acxd_slot_type -> ds:*SlotType (catalogue: ds:*Slot)
+# acxd_flow -> ds:*Flow (catalog: ds:*Tree, ds:*Intent)
+# acxd_application -> ds:*Application* (catalog: ds:*Bot*)
+# acxd_data_request -> ds:*DataRequest (catalog: ds:*Variable)
+# acxd_slot_type -> ds:*SlotType (catalog: ds:*Slot)
 #
 # Knowledge bases, guardrails, secrets and analytics have the same ids in both.
 resource "acxd_role" "content_author" {
@@ -71,7 +71,7 @@ output "knowledge_base_permissions" {
 
 ### Optional
 
-- `type` (String) Which product surface to list, defaulting to `studio`. **`voicecompass` and `voiceinsights` are declared in the model but rejected by this operation** with `must be equal to one of the allowed values` — even though `acxd_role` will happily create a role of either type, so the inconsistency is the service's. `studio` is the only value that returns a catalogue today.
+- `type` (String) Which product surface to list, defaulting to `studio`. **`voicecompass` and `voiceinsights` are declared in the model but rejected by this operation** with `must be equal to one of the allowed values` — even though `acxd_role` will happily create a role of either type, so the inconsistency is the service's. `studio` is the only value that returns a catalog today.
 - `workspace_id` (String) Workspace to read from, sent as `x-workspace-id`. Defaults to the provider's `workspace_id`.
 
 ### Read-Only

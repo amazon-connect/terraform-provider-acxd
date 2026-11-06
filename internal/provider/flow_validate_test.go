@@ -117,7 +117,7 @@ func TestFlowValidatorStaysQuietOnUnparseableJSON(t *testing.T) {
 	}
 }
 
-// Diagnostics must be stable: Go map iteration is randomised, and a validator whose output reorders
+// Diagnostics must be stable: Go map iteration is randomized, and a validator whose output reorders
 // between runs trains people to ignore it.
 func TestFlowValidatorOutputIsStable(t *testing.T) {
 	nodes := `{

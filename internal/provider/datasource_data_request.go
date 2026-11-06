@@ -22,7 +22,7 @@ import (
 // (our own agent puts `x-nlx-shared-secret` there); the leak was
 // that shared secret sitting in cleartext in terraform.tfstate. A data source
 // writes to state too, so the same marking is required — and here it is the
-// only defence, since a read can't choose not to fetch it.
+// only defense, since a read can't choose not to fetch it.
 // - request_schema / response_schema come back RAW, i.e. they may still contain
 // the non-standard `isSensitive` keyword that the runtime AJV validator throws
 // on. We deliberately do NOT strip it: this is a faithful read, and stripping

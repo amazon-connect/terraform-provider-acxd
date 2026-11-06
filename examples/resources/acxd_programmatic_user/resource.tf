@@ -1,7 +1,7 @@
 # Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved.
 # SPDX-License-Identifier: Apache-2.0
 
-# A machine identity for calling the ACXD SDK — the IAM-user analogue.
+# A machine identity for calling the ACXD SDK — the IAM-user equivalent.
 #
 # API tokens are SEPARATE objects that hang off this one, and this provider deliberately does not
 # manage them: CreateApiToken returns its secret exactly once, so a Terraform resource would persist a
