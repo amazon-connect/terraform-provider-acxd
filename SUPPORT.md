@@ -5,9 +5,8 @@ This page is for people **using** the provider. If you are changing it, read
 
 ## Status and compatibility
 
-This provider is an infrastructure-as-code option for Amazon Connect ACXD today. If AWS adds native
-infrastructure-as-code support, a migration guide will be published in the README. It is
-**provided as-is**: AWS Professional Services
+Neither the Terraform AWS provider nor the AWS Cloud Control (`awscc`) provider covers Amazon Connect
+ACXD; this provider does. It is **provided as-is**: AWS Professional Services
 maintains it, not the ACXD service team, and it is not covered by AWS Support. Report problems through
 [GitHub issues](https://github.com/amazon-connect/terraform-provider-acxd/issues).
 

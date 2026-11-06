@@ -7,9 +7,9 @@ the webhooks that fetch customer data, attach a knowledge base, then build and d
 provider puts all of that in Terraform, so an agent becomes a reviewable artifact you can diff,
 promote between environments, and recreate from nothing.
 
-> **Status: provided as-is.** This provider is an infrastructure-as-code option for ACXD today. If AWS
-> adds native infrastructure-as-code support, a migration guide will be published here. It is
-> maintained by AWS Professional Services, not by the ACXD service team, and
+> **Status: provided as-is.** Neither the Terraform AWS provider nor the AWS Cloud Control (`awscc`)
+> provider covers ACXD; this provider does. It is maintained by AWS Professional Services, not by the
+> ACXD service team, and
 > it is not covered by AWS Support: you run and own it like any other open-source dependency. Report
 > problems through [GitHub issues](https://github.com/amazon-connect/terraform-provider-acxd/issues).
 
