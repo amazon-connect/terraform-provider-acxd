@@ -90,9 +90,14 @@ jobs:
 
       # Required step, not a convenience: the action has shipped no Go installer of its
       # own since v4, and it reuses setup-go's module/build cache.
+      #
+      # The Go version comes from go.mod, not `stable`. The pinned linter is built with an
+      # older Go than the newest release, and a linter built with Go N cannot analyze code
+      # for Go N+1: when `stable` moved to 1.27 it failed with "file requires newer Go
+      # version go1.27 (application built with go1.26)" on an unchanged tree.
       - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
         with:
-          go-version: stable
+          go-version-file: go.mod
           cache-dependency-path: go.sum
 
       # Both versions are pinned, for different reasons. The ACTION at a major, so a
@@ -229,9 +234,13 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           persist-credentials: false
+      # The Go version comes from go.mod, for two reasons. It is the toolchain scripts/install.sh
+      # builds users' binaries with, so its standard library is the one worth checking. And the
+      # pinned govulncheck cannot analyze code for a Go release newer than it knows: on `stable`
+      # (1.27) it panicked with "unexpected expr: *ast.KeyValueExpr" on an unchanged tree.
       - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
         with:
-          go-version: stable
+          go-version-file: go.mod
           cache-dependency-path: go.sum
       # Known CVEs in dependencies AND the Go standard library, call-graph aware: it reports only
       # what this code can reach. Pinned so a new upstream release cannot turn an unchanged commit red.

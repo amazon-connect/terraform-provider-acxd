@@ -130,7 +130,7 @@ func checkDiffSelfConsistent(addr string) resource.TestCheckFunc {
 		}
 		n, err := strconv.Atoi(rs.Primary.Attributes["changed_flow_ids.#"])
 		if err != nil {
-			return fmt.Errorf("changed_flow_ids is not a list in state: %v", err)
+			return fmt.Errorf("changed_flow_ids is not a list in state: %w", err)
 		}
 		changed := rs.Primary.Attributes["has_changes"] == "true"
 		if n > 0 && !changed {

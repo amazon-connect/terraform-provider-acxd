@@ -57,7 +57,6 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/hashicorp/terraform-plugin-framework/diag"
 	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
@@ -281,19 +280,6 @@ func sortedKeys(m map[string]map[string]any) []string {
 	}
 	sort.Strings(out)
 	return out
-}
-
-// flowFindingsToDiags is used by the tests to assert on rendered diagnostics.
-func flowFindingsToDiags(fs []flowFinding) diag.Diagnostics {
-	var d diag.Diagnostics
-	for _, f := range fs {
-		if f.fatal {
-			d.AddError(f.summary, f.detail)
-			continue
-		}
-		d.AddWarning(f.summary, f.detail)
-	}
-	return d
 }
 
 // flowLanguageCodesShape is the part of the language_codes contract a list validator can judge on

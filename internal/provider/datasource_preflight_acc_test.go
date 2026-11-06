@@ -108,7 +108,7 @@ resource "acxd_flow" "ok" {
   untrained          = true
   main_language_code = "en-US"
   nodes_json         = <<-EOT
-` + zzPreflightDSFlow_declared + `
+` + zzPreflightDSFlowDeclared + `
 EOT
   depends_on = [acxd_context_variable.ok]
 }
@@ -144,10 +144,10 @@ data "acxd_application_preflight" "ok" {
 }
 
 // The same flow, writing a context variable that IS declared above.
-var zzPreflightDSFlow_declared = func() string {
+var zzPreflightDSFlowDeclared = func() string {
 	return replaceAll(zzPreflightDSFlow, "zzprobeDSNeverDeclared", "zzprobeDSDeclared")
 }()
 
-func replaceAll(s, old, new string) string { return strings.ReplaceAll(s, old, new) }
+func replaceAll(s, from, to string) string { return strings.ReplaceAll(s, from, to) }
 
 func regexpMustCompile(p string) *regexp.Regexp { return regexp.MustCompile(p) }

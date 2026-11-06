@@ -125,10 +125,7 @@ func TestSecretishNamesAreMarkedSensitive(t *testing.T) {
 
 func collectSensitive(t *testing.T) []string {
 	t.Helper()
-	var out []string
-	for _, n := range walkProvider(t, true) {
-		out = append(out, n)
-	}
+	out := append([]string(nil), walkProvider(t, true)...)
 	sort.Strings(out)
 	return out
 }
