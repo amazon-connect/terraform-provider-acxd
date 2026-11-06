@@ -20,6 +20,7 @@ package provider
 
 import (
 	"context"
+	"net/url"
 	"sort"
 
 	"github.com/amazon-connect/terraform-provider-acxd/internal/client"
@@ -106,7 +107,8 @@ func (d *liveSyncScriptDataSource) Read(ctx context.Context, req datasource.Read
 		return
 	}
 	c := scopedClient(d.c, m.WorkspaceID)
-	res, err := c.Do(ctx, "GET", "/sdk/live-sync-scripts/"+m.ID.ValueString(), nil)
+	// Escaped: the id is a path segment, so a character in it cannot change which route is called.
+	res, err := c.Do(ctx, "GET", "/sdk/live-sync-scripts/"+url.PathEscape(m.ID.ValueString()), nil)
 	if err != nil {
 		// A data source errors rather than degrading: it has no prior state to protect, and
 		// interpolating nulls into a configuration is worse than failing the plan.

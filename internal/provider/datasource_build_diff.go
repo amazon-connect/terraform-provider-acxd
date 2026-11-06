@@ -160,8 +160,9 @@ func (d *buildDiffDataSource) Read(ctx context.Context, req datasource.ReadReque
 	// Escaped because this one is a QUERY parameter rather than a path segment: a build id that
 	// contained an `&` would otherwise silently truncate the value and compare against the wrong
 	// build, which is worse than an error.
-	path := "/sdk/applications/" + m.ApplicationID.ValueString() +
-		"/builds/" + m.BuildID.ValueString() +
+	// The ids are path segments, escaped so a character in one cannot change which route is called.
+	path := "/sdk/applications/" + url.PathEscape(m.ApplicationID.ValueString()) +
+		"/builds/" + url.PathEscape(m.BuildID.ValueString()) +
 		"/diff?previousBuildIdentifier=" + url.QueryEscape(m.PreviousBuildID.ValueString())
 
 	res, err := c.Do(ctx, "GET", path, nil)

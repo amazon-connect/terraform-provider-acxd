@@ -33,6 +33,13 @@ Designer).
 
 ### Fixed
 
+- `acxd_role`: removing `permissions` from a configuration that managed them now revokes the grants.
+  The update used to omit the field, so every grant stayed in force while state reported none. Found
+  by the CSE security scan.
+- `acxd_application`: after a server error on create, the provider adopts an application only if it
+  appeared during that create and is the only one that did. It used to adopt the last application
+  with the same name, which could be one that already existed, built in the console or by another
+  configuration, so a later destroy would have deleted it. Found by the CSE security scan.
 - `acxd_flow` and `acxd_slot_type`: a create that gets `429 Too Many Requests`, or
   `409 ConflictException` with the message "The item was modified concurrently; please retry.", is now
   retried with the existing attempt and backoff limits, waiting at least as long as a `Retry-After`

@@ -18,6 +18,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/types"
+	"github.com/hashicorp/terraform-plugin-log/tflog"
 )
 
 // applicationResource manages an ACXD application: the top-level agent that
@@ -227,6 +228,10 @@ func (r *applicationResource) Create(ctx context.Context, req resource.CreateReq
 		resp.Diagnostics.AddError("Invalid application", err.Error())
 		return
 	}
+	// The applications already named like this one, listed BEFORE the POST. See the 5xx note below:
+	// names are not unique, so only an id that was not here before can be the one this POST made.
+	name := m.Name.ValueString()
+	before, berr := r.idsByName(ctx, c, name)
 	res, err := c.Do(ctx, "POST", "/sdk/applications", body)
 	var id string
 	if err != nil {
@@ -234,16 +239,26 @@ func (r *applicationResource) Create(ctx context.Context, req resource.CreateReq
 		// CREATES the application but still returns HTTP 500 ("Failed to create
 		// application."). Verified: after a 500, the named app is present in the
 		// workspace (and naive retries pile up duplicate shells). So on a 5xx,
-		// reconcile by listing applications and adopting the one we just named
-		// rather than failing the apply. If no app with our name appears, it was
-		// a genuine failure — surface the original error.
+		// reconcile by listing applications again and adopting the one this POST
+		// made, rather than failing the apply.
+		//
+		// It used to adopt the LAST application with the name, which could be one that already
+		// existed, built in the console or by another configuration. Terraform would then manage
+		// it, and a later destroy would delete it. Now it adopts only an id absent from the listing
+		// taken before the POST, and only when exactly one appeared. Residual: another create of the
+		// same name in the same moment, whose application appears while this one genuinely failed.
+		detail := err.Error()
 		if res != nil && res.Status >= 500 {
-			if adopted := r.findByName(ctx, c, m.Name.ValueString()); adopted != "" {
+			adopted, why := r.adoptCreated(ctx, c, name, before, berr)
+			if adopted != "" {
+				tflog.Warn(ctx, "application create returned a server error, but the application exists; adopting it",
+					map[string]any{"application_id": adopted, "status": res.Status})
 				id = adopted
 			}
+			detail += why
 		}
 		if id == "" {
-			resp.Diagnostics.AddError("Create application failed", err.Error())
+			resp.Diagnostics.AddError("Create application failed", detail)
 			return
 		}
 	} else {
@@ -365,31 +380,61 @@ func (r *applicationResource) refreshFlowIDs(m *applicationModel, body map[strin
 	m.FlowIDs = ids
 }
 
-// findByName lists applications and returns the id of the one matching name.
-// Used to recover from the SDK's 500-on-successful-create bug. If multiple apps
-// share the name (duplicate shells from prior 500-retries), returns the last one
-// listed; callers should purge duplicates out-of-band.
-func (r *applicationResource) findByName(ctx context.Context, c *client.Client, name string) string {
-	res, err := c.Do(ctx, "GET", "/sdk/applications", nil)
-	if err != nil || res == nil {
-		return ""
+// idsByName lists every application, following nextToken, and returns the ids of those named name.
+func (r *applicationResource) idsByName(ctx context.Context, c *client.Client, name string) (map[string]bool, error) {
+	items, err := dsListAll(ctx, c, "/sdk/applications")
+	if err != nil {
+		return nil, err
 	}
-	items, _ := res.Body["items"].([]any)
-	var id string
+	ids := map[string]bool{}
 	for _, it := range items {
-		m, ok := it.(map[string]any)
-		if !ok {
+		if n, _ := it["name"].(string); n != name {
 			continue
 		}
-		if n, _ := m["name"].(string); n == name {
-			if aid, _ := m["applicationId"].(string); aid != "" {
-				id = aid
-			} else if aid, _ := m["id"].(string); aid != "" {
-				id = aid
-			}
+		if aid, _ := it["applicationId"].(string); aid != "" {
+			ids[aid] = true
+		} else if aid, _ := it["id"].(string); aid != "" {
+			ids[aid] = true
 		}
 	}
-	return id
+	return ids, nil
+}
+
+// adoptCreated decides, after a 5xx on create, whether the POST made an application anyway. It
+// returns the id to adopt, or "" with text explaining why nothing was adopted (empty when no new
+// application appeared, which makes the original error the whole answer).
+func (r *applicationResource) adoptCreated(ctx context.Context, c *client.Client, name string,
+	before map[string]bool, berr error) (string, string) {
+	if berr != nil {
+		return "", fmt.Sprintf("\n\nThe service sometimes creates the application despite this error. "+
+			"The provider could not list applications before the create (%v), so it cannot tell one this "+
+			"request made from one that already existed, and it adopted nothing. Check the console for an "+
+			"application named %q: if this request created it, import it; otherwise apply again.", berr, name)
+	}
+	after, aerr := r.idsByName(ctx, c, name)
+	if aerr != nil {
+		return "", fmt.Sprintf("\n\nThe service sometimes creates the application despite this error, but "+
+			"listing applications afterwards also failed (%v), so the provider adopted nothing. Check the "+
+			"console for an application named %q: if this request created it, import it; otherwise apply "+
+			"again.", aerr, name)
+	}
+	var created []string
+	for aid := range after {
+		if !before[aid] {
+			created = append(created, aid)
+		}
+	}
+	switch len(created) {
+	case 0:
+		return "", ""
+	case 1:
+		return created[0], ""
+	}
+	sort.Strings(created)
+	return "", fmt.Sprintf("\n\n%d applications named %q appeared while this create ran (%s), so the "+
+		"provider cannot tell which one it made and adopted none. Check them in the console: import the "+
+		"one this configuration should manage, and delete any extra.", len(created), name,
+		strings.Join(created, ", "))
 }
 
 func (r *applicationResource) Read(ctx context.Context, req resource.ReadRequest, resp *resource.ReadResponse) {

@@ -4,12 +4,15 @@
 package provider
 
 import (
+	"context"
+	"fmt"
 	"os"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
 	"github.com/hashicorp/terraform-plugin-testing/knownvalue"
 	"github.com/hashicorp/terraform-plugin-testing/statecheck"
+	"github.com/hashicorp/terraform-plugin-testing/terraform"
 	"github.com/hashicorp/terraform-plugin-testing/tfjsonpath"
 )
 
@@ -108,6 +111,29 @@ func TestAccRole(t *testing.T) {
 			ResourceName:      addr,
 			ImportState:       true,
 			ImportStateVerify: true,
+		}, {
+			// Removing `permissions` revokes the grants at the service, not only in state. The update
+			// used to omit the field, so both grants stayed in force while state reported none.
+			Config: basic,
+			Check: func(s *terraform.State) error {
+				rs, ok := s.RootModule().Resources[addr]
+				if !ok {
+					return fmt.Errorf("%s not found in state", addr)
+				}
+				c, err := accClient()
+				if err != nil {
+					return err
+				}
+				res, err := c.Do(context.Background(), "GET", "/sdk/roles/"+rs.Primary.ID, nil)
+				if err != nil {
+					return fmt.Errorf("reading the role back: %w", err)
+				}
+				if held, _ := res.Body["permissions"].([]any); len(held) != 0 {
+					return fmt.Errorf("the role still holds %d grant(s) after `permissions` was removed: %v",
+						len(held), held)
+				}
+				return nil
+			},
 		}},
 	})
 }

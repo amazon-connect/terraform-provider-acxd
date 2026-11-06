@@ -398,6 +398,12 @@ func (r *roleResource) Update(ctx context.Context, req resource.UpdateRequest, r
 		resp.Diagnostics.AddError("Invalid role", err.Error())
 		return
 	}
+	// Removing `permissions` from a configuration that managed it revokes the grants. body() omits a
+	// null so that an unmanaged list is never sent, but here the plan shows the grants going away,
+	// and omitting the field would leave every one of them in force while state reported none.
+	if m.Permissions == nil && prior.Permissions != nil {
+		body["permissions"] = []any{}
+	}
 	res, err := c.Do(ctx, "PATCH", "/sdk/roles/"+m.ID.ValueString(), body)
 	if err != nil {
 		resp.Diagnostics.AddError("Update role failed", err.Error())
