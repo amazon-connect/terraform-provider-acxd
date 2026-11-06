@@ -197,7 +197,7 @@ branch that unmarshals the prior raw state against the *current* schema with
 `IgnoreUndefinedAttributes: true`, which as the framework's own comment puts it "will
 silently skip over fields in the JSON that do not have a matching entry in the schema"
 (`internal/fwserver/server_upgraderesourcestate.go` in terraform-plugin-framework
-v1.15.0 — the pinned version — the `req.Version == req.ResourceSchema.GetVersion()`
+v1.19.0 — the pinned version — the `req.Version == req.ResourceSchema.GetVersion()`
 branch). A deleted attribute is exactly such a field, so leaving `Version` at 0 drops it
 from state on the next refresh with no migrator written.
 
@@ -216,9 +216,9 @@ the two is worth doing; until then this rule rests on review rather than on a te
 ### 2. Dependencies are pinned and must stay in sync
 
 ```
-github.com/hashicorp/terraform-plugin-framework v1.15.0
-github.com/hashicorp/terraform-plugin-testing v1.13.0
-github.com/hashicorp/terraform-plugin-go v0.27.0
+github.com/hashicorp/terraform-plugin-framework v1.19.0
+github.com/hashicorp/terraform-plugin-testing v1.16.0
+github.com/hashicorp/terraform-plugin-go v0.31.0
 ```
 
 These three are a **known-compatible set**. `terraform-plugin-testing` and
