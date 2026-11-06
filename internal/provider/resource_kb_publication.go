@@ -30,6 +30,7 @@ package provider
 
 import (
 	"context"
+	"fmt"
 	"time"
 
 	"github.com/amazon-connect/terraform-provider-acxd/internal/client"
@@ -194,6 +195,17 @@ func (r *kbPublicationResource) Create(ctx context.Context, req resource.CreateR
 				"`acxd_knowledge_base` this publishes, then re-apply.\n\n"+
 				"Publication id "+m.DeploymentID.ValueString()+" for knowledge base "+
 				m.KnowledgeBaseID.ValueString()+".")
+		return
+	}
+	// STILL SCHEDULED IS NOT PUBLISHED. poll returns the last status it saw when the create timeout
+	// runs out, and this used to fall through to success, so an apply could report a publication
+	// that never finished. Found by the CSE security scan.
+	if strings.EqualFold(status, "scheduled") || status == "" {
+		resp.Diagnostics.AddError("Knowledge base publication did not finish",
+			fmt.Sprintf("Publication %s for knowledge base %s was still %q when the create timeout "+
+				"ran out, so the provider cannot report it published. It may still finish: check it in "+
+				"the console. To wait longer, raise `timeouts.create` on this resource, then apply again.",
+				m.DeploymentID.ValueString(), m.KnowledgeBaseID.ValueString(), m.Status.ValueString()))
 		return
 	}
 	m.WorkspaceID = resolveWorkspaceID(c, m.WorkspaceID)

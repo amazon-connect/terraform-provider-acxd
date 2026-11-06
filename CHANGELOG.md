@@ -18,6 +18,9 @@ Designer).
 
 ### Security
 
+- Error messages that quote the service's error response redact any field named like a credential
+  (an API key, token, secret, password, authorization or value) before quoting it, because those
+  messages reach terminals and CI logs. Found by the CSE security scan.
 - Write-only arguments keep the secrets you supply out of Terraform state (Terraform 1.11 or later):
   `acxd_secret.value_wo` and, for webhook headers in the typed `webhook` block, `value_wo`. Terraform
   never stores them in plan or state; bump the matching `value_wo_version` to send a new value. The
@@ -33,6 +36,12 @@ Designer).
 
 ### Fixed
 
+- `acxd_live_sync_script_deployment`: a deployment still `scheduled` when the 5-minute wait runs out
+  now fails the apply, on create and on update. It was written to state while the apply reported
+  success. Found by the CSE security scan.
+- `acxd_knowledge_base_publication`: a publication still `scheduled` when the create timeout runs out
+  now fails the apply instead of reporting success. Raise `timeouts.create` to wait longer. Found by
+  the CSE security scan.
 - `acxd_role`: removing `permissions` from a configuration that managed them now revokes the grants.
   The update used to omit the field, so every grant stayed in force while state reported none. Found
   by the CSE security scan.

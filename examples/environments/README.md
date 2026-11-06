@@ -43,7 +43,7 @@ two lines.
 |---|---|
 | `main.tf` | The agent. Identical in every environment |
 | `variables.tf` | Everything that differs, and nothing else |
-| `flows/authenticate.json` | The promoted artifact. Byte-identical across environments |
+| `flows/authenticate.json` | The promoted artifact. Byte-identical across environments. It is a stand-in: it asks for a customer id and verifies nothing. A real authentication flow verifies the caller, for example through a data request, before it reveals any account data |
 | `dev.tfvars.example`, `prod.tfvars.example` | Copy to `.tfvars` and fill in. `*.tfvars` is gitignored here because those files routinely hold secrets |
 
 ## The one thing Terraform cannot verify

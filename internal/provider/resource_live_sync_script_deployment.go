@@ -29,6 +29,7 @@ package provider
 
 import (
 	"context"
+	"fmt"
 	"time"
 
 	"github.com/amazon-connect/terraform-provider-acxd/internal/client"
@@ -206,13 +207,17 @@ func (r *liveSyncScriptDeploymentResource) Create(ctx context.Context, req resou
 	// `failed` seconds AFTER the apply has returned green — measured live (any script whose steps
 	// carry a `trigger` does exactly that, silently). Returning at `scheduled` reports success for
 	// a deployment that never happened.
-	status := r.waitForTerminal(ctx, c, &m, 5*time.Minute)
+	status := r.waitForTerminal(ctx, c, &m, liveSyncDeploymentWait)
 	if status != "" {
 		m.Status = types.StringValue(status)
 	}
 	// State is written even on failure so the resource is tracked (and replaced on the next
 	// apply) rather than orphaned.
 	resp.Diagnostics.Append(resp.State.Set(ctx, &m)...)
+	if status != "deployed" && status != "failed" {
+		resp.Diagnostics.AddError("live_sync_script_deployment did not finish", liveSyncNotFinished(id, status))
+		return
+	}
 	if status == "failed" {
 		resp.Diagnostics.AddError("live_sync_script_deployment ended failed",
 			"Deployment "+id+" reached deploymentStatus \"failed\". The deployment record carries "+
@@ -220,6 +225,19 @@ func (r *liveSyncScriptDeploymentResource) Create(ctx context.Context, req resou
 				"`trigger` block has failed at deploy time while trigger-less scripts deployed "+
 				"fine. If this script's steps use triggers, check that first.")
 	}
+}
+
+// liveSyncDeploymentWait is how long a create or update waits for the deployment to finish. A var
+// only so unit tests can shorten it.
+var liveSyncDeploymentWait = 5 * time.Minute
+
+// liveSyncNotFinished explains a deployment that was still in a transitional status when the wait
+// ran out. That used to be reported as success, so an apply could report a deployment that never
+// happened. Found by the CSE security scan.
+func liveSyncNotFinished(id, status string) string {
+	return fmt.Sprintf("Deployment %s was still %q after %s, so the provider cannot report it deployed. "+
+		"State records it, so the next apply sees it again. It may still finish, or fail: check it in "+
+		"the console, then apply again.", id, status, liveSyncDeploymentWait)
 }
 
 // waitForTerminal polls the deployment until deploymentStatus leaves `scheduled` (or any other
@@ -321,11 +339,16 @@ func (r *liveSyncScriptDeploymentResource) Update(ctx context.Context, req resou
 	m.WorkspaceID = resolveWorkspaceID(c, m.WorkspaceID)
 	// A PATCH re-deploys, so the update passes through `scheduled` exactly like a create and can
 	// fail just as silently after returning. Same poll, same reason.
-	status := r.waitForTerminal(ctx, c, &m, 5*time.Minute)
+	status := r.waitForTerminal(ctx, c, &m, liveSyncDeploymentWait)
 	if status != "" {
 		m.Status = types.StringValue(status)
 	}
 	resp.Diagnostics.Append(resp.State.Set(ctx, &m)...)
+	if status != "deployed" && status != "failed" {
+		resp.Diagnostics.AddError("live_sync_script_deployment update did not finish",
+			liveSyncNotFinished(prior.ID.ValueString(), status))
+		return
+	}
 	if status == "failed" {
 		resp.Diagnostics.AddError("live_sync_script_deployment update ended failed",
 			"Deployment "+prior.ID.ValueString()+" reached deploymentStatus \"failed\" after the "+

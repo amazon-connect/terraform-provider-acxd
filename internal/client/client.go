@@ -534,7 +534,7 @@ func (c *Client) attempt(ctx context.Context, method, path string, payload []byt
 				"workspaces, roles, programmatic users, team, users — need no workspace at all)",
 				method, path)
 		}
-		return out, fmt.Errorf("%s %s → %d: %s", method, path, resp.StatusCode, truncate(string(raw), 400))
+		return out, fmt.Errorf("%s %s → %d: %s", method, path, resp.StatusCode, truncate(redactErrorBody(raw), 400))
 	}
 	return out, nil
 }
@@ -662,6 +662,71 @@ func sleepCtx(ctx context.Context, d time.Duration) error {
 	case <-t.C:
 		return nil
 	}
+}
+
+// redactErrorBody returns an error response's body for quoting in an error message, with the value of
+// any field whose name marks a credential replaced. The ACXD API returns no secret or header value on
+// a successful read, and no error response has been seen to echo one, but the quoted body reaches
+// terminals, CI logs and bug reports, so a field that would hold a credential is never quoted. A body
+// that is not JSON is quoted as it is. Found by the CSE security scan.
+func redactErrorBody(raw []byte) string {
+	var v any
+	if err := json.Unmarshal(raw, &v); err != nil {
+		return string(raw)
+	}
+	if !redactCredentialFields(v) {
+		return string(raw)
+	}
+	b, err := json.Marshal(v)
+	if err != nil {
+		return string(raw)
+	}
+	return string(b)
+}
+
+// redactCredentialFields replaces, in place, the value of every field named like a credential, and
+// reports whether it replaced any.
+func redactCredentialFields(v any) bool {
+	changed := false
+	switch t := v.(type) {
+	case map[string]any:
+		for k, child := range t {
+			if isCredentialField(k) {
+				if child != nil {
+					t[k] = "[redacted]"
+					changed = true
+				}
+				continue
+			}
+			if redactCredentialFields(child) {
+				changed = true
+			}
+		}
+	case []any:
+		for _, child := range t {
+			if redactCredentialFields(child) {
+				changed = true
+			}
+		}
+	}
+	return changed
+}
+
+// isCredentialField matches field names that hold a credential or a secret's value: apiKey,
+// x-api-key, token, secret, password, authorization and value (the field secrets and webhook headers
+// carry their values in).
+func isCredentialField(name string) bool {
+	n := strings.NewReplacer("-", "", "_", "").Replace(strings.ToLower(name))
+	switch n {
+	case "value", "authorization", "password":
+		return true
+	}
+	for _, part := range []string{"apikey", "token", "secret"} {
+		if strings.Contains(n, part) {
+			return true
+		}
+	}
+	return false
 }
 
 func truncate(s string, n int) string {

@@ -10,6 +10,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
 )
@@ -145,6 +146,8 @@ func TestKBPublicationStatusAndServiceAssignedVersion(t *testing.T) {
 		wantErr *regexp.Regexp
 	}{
 		{status: "failed", wantErr: regexp.MustCompile(`(?s)Knowledge base publication failed.*main_language_code`)},
+		// Still scheduled when the create timeout runs out: this used to be reported as success.
+		{status: "scheduled", wantErr: regexp.MustCompile(`(?s)Knowledge base publication did not finish.*timeouts.create`)},
 		{status: "published"},
 	} {
 		t.Run(c.status, func(t *testing.T) {
@@ -163,10 +166,14 @@ func TestKBPublicationStatusAndServiceAssignedVersion(t *testing.T) {
 			}))
 			defer srv.Close()
 
+			timeouts := ""
+			if c.status == "scheduled" {
+				timeouts = "\n  timeouts = { create = \"1s\" }"
+			}
 			cfg := woProviderBlock(srv.URL) + `
 resource "acxd_knowledge_base_publication" "t" {
   knowledge_base_id = "kb1"
-  content_hash      = "h1"
+  content_hash      = "h1"` + timeouts + `
 }`
 			steps := []resource.TestStep{{Config: cfg, ExpectError: c.wantErr}}
 			if c.wantErr == nil {
@@ -179,6 +186,69 @@ resource "acxd_knowledge_base_publication" "t" {
 			resource.UnitTest(t, resource.TestCase{
 				ProtoV6ProviderFactories: testAccProtoV6ProviderFactories,
 				Steps:                    steps,
+			})
+		})
+	}
+}
+
+// Live sync deployments: only `deployed` is success. One still `scheduled` when the wait runs out used
+// to be written to state while the apply reported success, for create and for update alike. Found by
+// the CSE security scan.
+func TestLiveSyncDeploymentNonTerminalStatusFailsTheApply(t *testing.T) {
+	requireTerraformBinary(t)
+	saved := liveSyncDeploymentWait
+	liveSyncDeploymentWait = 4 * time.Second // one poll, three seconds in
+	t.Cleanup(func() { liveSyncDeploymentWait = saved })
+	for _, c := range []struct {
+		status  string
+		wantErr *regexp.Regexp
+	}{
+		{status: "scheduled", wantErr: regexp.MustCompile(`(?s)did not finish.*still "scheduled"`)},
+		{status: "failed", wantErr: regexp.MustCompile(`ended failed`)},
+		{status: "deployed"},
+	} {
+		t.Run(c.status, func(t *testing.T) {
+			const coll = "/sdk/live-sync-scripts/script1/deployments"
+			var mu sync.Mutex
+			deleted := false
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				mu.Lock()
+				defer mu.Unlock()
+				switch {
+				case r.Method == http.MethodPost && r.URL.Path == coll:
+					writeJSON(w, http.StatusCreated, map[string]any{"deploymentId": "d1", "deploymentStatus": "scheduled"})
+				case r.Method == http.MethodGet && r.URL.Path == coll+"/d1":
+					if deleted {
+						http.Error(w, `{"message":"not found"}`, http.StatusNotFound)
+						return
+					}
+					writeJSON(w, http.StatusOK, map[string]any{
+						"deploymentId": "d1", "deploymentStatus": c.status, "buildIdentifier": "b1",
+						"environment": "production", "languageCodes": []any{"en-US"}, "analyticsTags": []any{},
+					})
+				case r.Method == http.MethodDelete && r.URL.Path == coll+"/d1":
+					deleted = true
+					w.WriteHeader(http.StatusNoContent)
+				default:
+					http.Error(w, `{"message":"Missing Authentication Token"}`, http.StatusForbidden)
+				}
+			}))
+			defer srv.Close()
+
+			cfg := woProviderBlock(srv.URL) + `
+resource "acxd_live_sync_script_deployment" "t" {
+  live_sync_script_id = "script1"
+  build_id            = "b1"
+  environment         = "production"
+  language_codes      = ["en-US"]
+}`
+			step := resource.TestStep{Config: cfg, ExpectError: c.wantErr}
+			if c.wantErr == nil {
+				step.Check = resource.TestCheckResourceAttr("acxd_live_sync_script_deployment.t", "status", "deployed")
+			}
+			resource.UnitTest(t, resource.TestCase{
+				ProtoV6ProviderFactories: testAccProtoV6ProviderFactories,
+				Steps:                    []resource.TestStep{step},
 			})
 		})
 	}
