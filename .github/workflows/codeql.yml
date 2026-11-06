@@ -24,6 +24,9 @@ jobs:
     permissions:
       contents: read
       security-events: write # upload results to the repository's code scanning alerts
+      # Read-only. The upload step reads this run's status, which a private repository does not
+      # expose to a job without it; while the repository was private, both jobs failed at upload.
+      actions: read
     strategy:
       fail-fast: false
       matrix:
