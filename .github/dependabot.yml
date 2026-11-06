@@ -1,0 +1,31 @@
+# Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved.
+# SPDX-License-Identifier: Apache-2.0
+
+# Dependabot keeps two things current: the Go module dependencies (go.mod/go.sum) and the GitHub
+# Actions this repository uses, which are pinned to commit SHAs. Without this, SHA pins never move
+# and quietly fall behind security fixes; with it, each update arrives as a reviewable PR.
+#
+# The 7-day cooldown waits a week before proposing a newly published version, so a compromised
+# release is usually caught and yanked upstream before it reaches a PR here. Dependabot security
+# updates are not delayed by it.
+version: 2
+updates:
+  - package-ecosystem: gomod
+    directory: /
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+    cooldown:
+      default-days: 7
+    groups:
+      hashicorp:
+        patterns: ["github.com/hashicorp/*"]
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    groups:
+      actions:
+        patterns: ["*"]

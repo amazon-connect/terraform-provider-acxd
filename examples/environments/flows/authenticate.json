@@ -1,0 +1,27 @@
+{
+  "5e2d6196-2513-4989-8bdb-e53ab0e2ab48": {
+    "nodeId": "5e2d6196-2513-4989-8bdb-e53ab0e2ab48",
+    "type": "start",
+    "childNodes": [
+      { "nodeId": "a1d54968-85e5-4fe3-97d3-bf97ca5c5ac6", "conditions": [] }
+    ]
+  },
+  "a1d54968-85e5-4fe3-97d3-bf97ca5c5ac6": {
+    "nodeId": "a1d54968-85e5-4fe3-97d3-bf97ca5c5ac6",
+    "type": "basic",
+    "childNodes": [
+      { "nodeId": "fb1dcd2a-ee85-474e-ad29-d4ce655d1937", "conditions": [] }
+    ],
+    "messages": [
+      { "type": "text", "body": "Welcome. What is your customer ID?" }
+    ]
+  },
+  "fb1dcd2a-ee85-474e-ad29-d4ce655d1937": {
+    "nodeId": "fb1dcd2a-ee85-474e-ad29-d4ce655d1937",
+    "type": "basic",
+    "childNodes": [{ "conditions": [] }],
+    "messages": [
+      { "type": "text", "body": "Thank you. Looking up your policy now." }
+    ]
+  }
+}

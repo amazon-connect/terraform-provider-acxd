@@ -1,0 +1,322 @@
+// Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved.
+// SPDX-License-Identifier: Apache-2.0
+
+package provider
+
+import (
+	"context"
+
+	"github.com/amazon-connect/terraform-provider-acxd/internal/client"
+	"github.com/hashicorp/terraform-plugin-framework/path"
+	"github.com/hashicorp/terraform-plugin-framework/resource"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
+	"github.com/hashicorp/terraform-plugin-framework/types"
+)
+
+// slotTypeResource manages a custom slot type. VERIFIED LIVE (the service; 6 created).
+//
+// Encoded gotcha:
+// recreating a slot type makes the backend assign fresh valueIds, which breaks
+// `slot_value_id` conditions in ported user_choice nodes (they reference the
+// original valueId as a constant_id → the picker loops forever). The SDK honors
+// an explicit `valueId` on write, so `values` here accepts an optional pinned
+// value_id per entry — declare them once and they survive recreate.
+type slotTypeResource struct{ c *client.Client }
+
+func NewSlotTypeResource() resource.Resource { return &slotTypeResource{} }
+
+type slotValueModel struct {
+	Value    types.String   `tfsdk:"value"`
+	ValueID  types.String   `tfsdk:"value_id"`
+	Synonyms []types.String `tfsdk:"synonyms"`
+}
+
+type slotTypeModelRes struct {
+	ID          types.String     `tfsdk:"id"`
+	WorkspaceID types.String     `tfsdk:"workspace_id"`
+	SlotTypeID  types.String     `tfsdk:"slot_type_id"`
+	Description types.String     `tfsdk:"description"`
+	Sensitive   types.Bool       `tfsdk:"sensitive"`
+	Values      []slotValueModel `tfsdk:"values"`
+}
+
+func (r *slotTypeResource) Metadata(_ context.Context, req resource.MetadataRequest, resp *resource.MetadataResponse) {
+	resp.TypeName = req.ProviderTypeName + "_slot_type"
+}
+
+func (r *slotTypeResource) Schema(_ context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
+	resp.Schema = schema.Schema{
+		MarkdownDescription: "A custom slot type. Pin `value_id` per value so flow `slot_value_id` routing survives recreate.",
+		Attributes: map[string]schema.Attribute{
+			"workspace_id": workspaceIDAttribute(),
+			"id":           schema.StringAttribute{Computed: true, MarkdownDescription: "Same as `slot_type_id`; the SDK keys slot types by the caller-supplied id, so there is no separate server id to reference."},
+			"slot_type_id": schema.StringAttribute{Required: true, MarkdownDescription: "Alpha-only id, 3-100 chars."},
+			"description":  schema.StringAttribute{Optional: true, MarkdownDescription: "Human description, max 200 characters. Refreshed on read, so a console edit shows up in `terraform plan`."},
+			// No framework Default. A default is re-applied on every plan where the config is
+			// silent, overriding the prior state value — so an imported slot type carrying
+			// `sensitive = true` would plan false and Update would PATCH the redaction OFF.
+			// Create/Update resolve the value instead, which leaves the server authoritative.
+			"sensitive": schema.BoolAttribute{
+				Optional:            true,
+				Computed:            true,
+				MarkdownDescription: "Whether values captured into this slot are redacted in transcripts and logs. `false` when omitted on create; afterwards the server's value is adopted on read.",
+			},
+			"values": schema.ListNestedAttribute{
+				Required:            true,
+				MarkdownDescription: "Enumerated values. Pin `value_id` to keep flow routing stable across recreate. Refreshed on read, so values added or removed in the console show up in `terraform plan`.",
+				NestedObject: schema.NestedAttributeObject{
+					Attributes: map[string]schema.Attribute{
+						"value":    schema.StringAttribute{Required: true, MarkdownDescription: "The canonical value. It is also the identity a refresh matches on — not list position — so reordering `values` does not churn the plan."},
+						"value_id": schema.StringAttribute{Optional: true, MarkdownDescription: "Explicit valueId (honored by the SDK); pin to survive recreate."},
+						"synonyms": schema.ListAttribute{
+							Optional:            true,
+							ElementType:         types.StringType,
+							MarkdownDescription: "Alternative phrasings that resolve to `value`. Omitting the list and declaring `[]` are equivalent, and a refresh keeps whichever form the config used.",
+						},
+					},
+				},
+			},
+		},
+	}
+}
+
+func (r *slotTypeResource) Configure(_ context.Context, req resource.ConfigureRequest, _ *resource.ConfigureResponse) {
+	if req.ProviderData == nil {
+		return
+	}
+	r.c = req.ProviderData.(*client.Client)
+}
+
+func (m *slotTypeModelRes) body() map[string]any {
+	vals := make([]any, 0, len(m.Values))
+	for _, v := range m.Values {
+		entry := map[string]any{"value": v.Value.ValueString()}
+		if !v.ValueID.IsNull() && v.ValueID.ValueString() != "" {
+			entry["valueId"] = v.ValueID.ValueString()
+		}
+		syns := make([]any, 0, len(v.Synonyms))
+		for _, s := range v.Synonyms {
+			syns = append(syns, s.ValueString())
+		}
+		entry["synonyms"] = syns
+		vals = append(vals, entry)
+	}
+	out := map[string]any{"slotTypeId": m.SlotTypeID.ValueString(), "values": vals}
+	if !m.Sensitive.IsNull() {
+		out["sensitive"] = m.Sensitive.ValueBool()
+	}
+	if m.Description.ValueString() != "" {
+		out["description"] = m.Description.ValueString()
+	}
+	return out
+}
+
+func (r *slotTypeResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {
+	var m slotTypeModelRes
+	resp.Diagnostics.Append(req.Plan.Get(ctx, &m)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+	c := scopedClient(r.c, m.WorkspaceID)
+	// Slot-type creates fail under concurrent creates the same way flows do, so they share one mutex
+	// with them — the failure is NOT per-collection. Found by applying a 9-resource agent without
+	// `-parallelism=1` after serializing only flows: it then failed on `slots items` instead.
+	// A failed slot-type create leaves nothing behind (after every concurrent-modification 409 the id
+	// read 404), so it needs none of the check-and-cleanup acxd_flow does (createFlowOnce).
+	// createFailed hands serializedCreate the status; any other 409 is never retried.
+	if err := serializedCreate(ctx, "acxd_slot_type."+m.SlotTypeID.ValueString(),
+		func() error { res, e := c.Do(ctx, "POST", "/sdk/slot-types", m.body()); return createFailed(res, e) }); err != nil {
+		resp.Diagnostics.AddError("Create slot_type failed", err.Error())
+		return
+	}
+	m.ID = m.SlotTypeID
+	if m.Sensitive.IsNull() || m.Sensitive.IsUnknown() {
+		m.Sensitive = types.BoolValue(false)
+	}
+	m.WorkspaceID = resolveWorkspaceID(c, m.WorkspaceID)
+	resp.Diagnostics.Append(resp.State.Set(ctx, &m)...)
+}
+
+func (r *slotTypeResource) Read(ctx context.Context, req resource.ReadRequest, resp *resource.ReadResponse) {
+	var m slotTypeModelRes
+	resp.Diagnostics.Append(req.State.Get(ctx, &m)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+	c := scopedClient(r.c, m.WorkspaceID)
+	res, err := c.Do(ctx, "GET", "/sdk/slot-types/"+m.SlotTypeID.ValueString(), nil)
+	if err != nil {
+		if res != nil && res.Status == 404 {
+			resp.State.RemoveResource(ctx)
+			return
+		}
+		if isAuthDenial(res, err) {
+			authDenialError(&resp.Diagnostics, "slot_type "+m.SlotTypeID.ValueString(), err)
+			return
+		}
+		resp.Diagnostics.AddError("Read slot_type failed", err.Error())
+		return
+	}
+	m.ID = m.SlotTypeID
+	r.hydrate(&m, res.Body)
+	m.WorkspaceID = resolveWorkspaceID(c, m.WorkspaceID)
+	resp.Diagnostics.Append(resp.State.Set(ctx, &m)...)
+}
+
+// hydrate refreshes the managed attributes from a GetSlotType response so a value added,
+// removed, or re-synonymed in the ACXD console becomes a visible diff. Read used to write
+// back exactly the state it was handed, which made every slot-type edit invisible to
+// `terraform plan`.
+//
+// The care here is all about not manufacturing diffs on an UNCHANGED slot type. Three
+// state-vs-wire mismatches would each cause perpetual churn if hydrated naively:
+// - value ORDER: the server may list values in its own order, and `values` is a
+// positional list, so mirroring its order would diff against the config order.
+// Existing values therefore keep their prior positions; server-only values are
+// appended.
+// - value_id: unpinned entries are null in state (see the header note — the backend
+// mints fresh valueIds on recreate). Adopting the server's uuid would make every
+// unpinned value a permanent `null -> "<uuid>"` diff AND silently change what the
+// next apply sends. Only pinned entries are refreshed.
+// - synonyms null-vs-[]: our writes always send `synonyms: []` and the server echoes
+// `[]`, but a config that omits `synonyms` has it NULL in state. So when the synonym
+// sets match, the PRIOR representation is kept verbatim.
+func (r *slotTypeResource) hydrate(m *slotTypeModelRes, body map[string]any) {
+	values, ok := body["values"].([]any)
+	if !ok {
+		// `values` is @required on the SlotType shape, so an absent key means a malformed or
+		// summary response — not an empty slot type. Blanking a Required list here would plan
+		// a destructive rewrite of a live slot type.
+		return
+	}
+	// Index the wire values by `value`, which is the identity users author against.
+	wire := make(map[string]map[string]any, len(values))
+	order := make([]string, 0, len(values))
+	for _, it := range values {
+		vm, ok := it.(map[string]any)
+		if !ok {
+			continue
+		}
+		val, _ := vm["value"].(string)
+		if val == "" {
+			continue
+		}
+		if _, dup := wire[val]; !dup {
+			order = append(order, val)
+		}
+		wire[val] = vm
+	}
+	refreshed := make([]slotValueModel, 0, len(wire))
+	seen := make(map[string]bool, len(wire))
+	// Prior entries first, in their existing order, dropping any the server no longer has.
+	for _, prior := range m.Values {
+		val := prior.Value.ValueString()
+		vm, still := wire[val]
+		if !still || seen[val] {
+			continue
+		}
+		seen[val] = true
+		refreshed = append(refreshed, mergeSlotValue(prior, vm))
+	}
+	// Then values that appeared server-side.
+	for _, val := range order {
+		if seen[val] {
+			continue
+		}
+		seen[val] = true
+		refreshed = append(refreshed, mergeSlotValue(slotValueModel{}, wire[val]))
+	}
+	m.Values = refreshed
+	// `sensitive` is Optional+Computed and Create/Update resolve it to a concrete bool, so
+	// the server's value is authoritative and safe to adopt.
+	if s, ok := body["sensitive"].(bool); ok {
+		m.Sensitive = types.BoolValue(s)
+	}
+	m.Description = refreshOptionalString(m.Description, body["description"])
+}
+
+// mergeSlotValue folds one wire value into its prior state entry (zero value when the
+// entry is new server-side).
+func mergeSlotValue(prior slotValueModel, vm map[string]any) slotValueModel {
+	val, _ := vm["value"].(string)
+	out := slotValueModel{
+		Value:    types.StringValue(val),
+		ValueID:  types.StringNull(),
+		Synonyms: prior.Synonyms,
+	}
+	// Only a pinned value_id is refreshed; see hydrate's note.
+	if !prior.ValueID.IsNull() && prior.ValueID.ValueString() != "" {
+		out.ValueID = prior.ValueID
+		if vid, _ := vm["valueId"].(string); vid != "" {
+			out.ValueID = types.StringValue(vid)
+		}
+	}
+	syns := make([]types.String, 0, 4)
+	if raw, ok := vm["synonyms"].([]any); ok {
+		for _, s := range raw {
+			if str, ok := s.(string); ok {
+				syns = append(syns, types.StringValue(str))
+			}
+		}
+	}
+	if slotSynonymsEqual(prior.Synonyms, syns) {
+		return out // unchanged → keep the prior null-vs-[] representation
+	}
+	out.Synonyms = syns
+	return out
+}
+
+// slotSynonymsEqual compares synonym lists order-sensitively, treating null and [] as
+// equal — both mean "no synonyms", and flip-flopping between them is pure churn.
+func slotSynonymsEqual(a, b []types.String) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	for i := range a {
+		if !a[i].Equal(b[i]) {
+			return false
+		}
+	}
+	return true
+}
+
+func (r *slotTypeResource) Update(ctx context.Context, req resource.UpdateRequest, resp *resource.UpdateResponse) {
+	var m slotTypeModelRes
+	resp.Diagnostics.Append(req.Plan.Get(ctx, &m)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+	c := scopedClient(r.c, m.WorkspaceID)
+	if _, err := c.Do(ctx, "PATCH", "/sdk/slot-types/"+m.SlotTypeID.ValueString(), m.body()); err != nil {
+		resp.Diagnostics.AddError("Update slot_type failed", err.Error())
+		return
+	}
+	m.ID = m.SlotTypeID
+	// `sensitive` is Optional+Computed: if the config omits it the plan value is
+	// UNKNOWN, and the framework rejects an unknown value after apply ("Provider
+	// returned invalid result object after apply"). Resolve it to a concrete value.
+	// Same class of bug as the language_codes Computed-list issue.
+	if m.Sensitive.IsUnknown() || m.Sensitive.IsNull() {
+		m.Sensitive = types.BoolValue(false)
+	}
+	m.WorkspaceID = resolveWorkspaceID(c, m.WorkspaceID)
+	resp.Diagnostics.Append(resp.State.Set(ctx, &m)...)
+}
+
+func (r *slotTypeResource) Delete(ctx context.Context, req resource.DeleteRequest, resp *resource.DeleteResponse) {
+	var m slotTypeModelRes
+	resp.Diagnostics.Append(req.State.Get(ctx, &m)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+	c := scopedClient(r.c, m.WorkspaceID)
+	if res, err := c.Do(ctx, "DELETE", "/sdk/slot-types/"+m.SlotTypeID.ValueString(), nil); err != nil {
+		if res == nil || res.Status != 404 {
+			resp.Diagnostics.AddError("Delete slot_type failed", err.Error())
+		}
+	}
+}
+
+func (r *slotTypeResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
+	resource.ImportStatePassthroughID(ctx, path.Root("slot_type_id"), req, resp)
+}

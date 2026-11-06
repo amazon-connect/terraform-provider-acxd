@@ -1,0 +1,55 @@
+# Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved.
+# SPDX-License-Identifier: Apache-2.0
+
+# Secret-scanning rules for this repository (gitleaks native format; CI runs gitleaks against it).
+#
+# WHY A CUSTOM RULE IS NEEDED. The default ruleset knows AWS keys, GitHub tokens and the like. It does
+# not know `acxd_live_…`, which is the one credential every user of this provider handles — and the one
+# most likely to be pasted into an example while debugging. It does not expire, so a commit that leaks
+# one is a rotation, not something to wait out.
+#
+# Every regex below is a TOML LITERAL string (triple single quotes), so backslashes are passed to
+# gitleaks exactly as written. TestSecretRulesetHasNoFalsePositives in
+# internal/provider/secret_ruleset_test.go reads this file and runs the rule over every tracked file.
+
+title = "terraform-provider-acxd"
+
+[extend]
+useDefault = true
+
+[[rules]]
+  id = "acxd-api-token"
+  description = "ACXD SDK API token (acxd_live_…) — non-expiring; a leak must be rotated"
+  # Two shapes: a long single run, and the documented key format `acxd_live_<prefix>.<secret>`, whose
+  # prefix can be shorter than the length-only shape would catch.
+  #
+  # THE GROUP MUST BE NON-CAPTURING. gitleaks reports a capturing group as the finding's Secret and
+  # matches the allowlist against the Secret rather than the whole match, so a capturing group would
+  # strip the `acxd_live_` prefix every allowlist entry below depends on. TestSecretRuleHasNoCapturingGroup
+  # pins this.
+  regex = '''acxd_live_(?:[A-Za-z0-9_-]{20,}|[A-Za-z0-9_-]+\.[A-Za-z0-9_-]{6,})'''
+  tags = ["key", "acxd"]
+
+  [rules.allowlist]
+    # This file necessarily contains token-shaped text: its own pattern and allowlist entries.
+    paths = ['''(^|/)\.gitleaks\.toml$''']
+    regexes = [
+      # The leak canary in internal/client/credential_leak_test.go, which is token-shaped on purpose:
+      # the test proves the token never reaches a log, an error, the query string or the body.
+      '''acxd_live_CANARY_c4n4ry_MUST_NEVER_APPEAR_IN_OUTPUT_[0-9]+''',
+      # Resource type names share the credential prefix: `acxd_live_sync_script_deployment` is the
+      # prefix plus 22 characters of the very class the rule accepts. Exempting the NAME rather than
+      # loosening the pattern keeps the definition of "looks like a token" unchanged. Any future
+      # acxd_live_* resource type needs adding here; TestSecretRulesetHasNoFalsePositives fails the
+      # build if one is forgotten.
+      '''acxd_live_sync_script[A-Za-z0-9_]*''',
+      # The dotted-format positive sample in secret_ruleset_test.go, which proves the rule matches the
+      # documented key format.
+      '''acxd_live_pfx12345\.notasecretplaceholder''',
+    ]
+
+[[rules]]
+  id = "acxd-webhook-shared-secret"
+  description = "A literal value assigned to the webhook shared-secret header"
+  regex = '''x-nlx-shared-secret["'\s:=]+["'][^"'$\{][^"']{11,}["']'''
+  tags = ["secret", "acxd"]

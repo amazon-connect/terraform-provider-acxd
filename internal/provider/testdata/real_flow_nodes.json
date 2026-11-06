@@ -1,0 +1,529 @@
+{
+ "0d951f17-8db2-4e56-ab99-4b8fb89cb748": {
+  "metadata": {
+   "stateModifications": [
+    {
+     "name": "exampleGreeted",
+     "type": "context",
+     "modification": "set",
+     "value": {
+      "type": "constant",
+      "value": "true"
+     }
+    }
+   ]
+  },
+  "modalities": {},
+  "canvasMetadata": {
+   "width": 240,
+   "x": 0,
+   "y": -300,
+   "isMinimized": false,
+   "height": 120
+  },
+  "childNodes": [
+   {
+    "conditions": [],
+    "nodeId": "f536b22a-962d-4c28-8800-ae20c26e5b6a"
+   }
+  ],
+  "messages": [
+   {
+    "messageId": "b71bfef8-ae83-413b-88eb-82c170e90f30",
+    "metadata": {
+     "alternatePhrasings": []
+    },
+    "body": "Hi! I'm your insurance assistant. How can I help \u2014 you can ask about your policy, file a claim, check billing, get a quote, ask an insurance question, or talk to an agent.",
+    "type": "text",
+    "skipTranslation": false
+   }
+  ],
+  "type": "basic",
+  "nodeId": "0d951f17-8db2-4e56-ab99-4b8fb89cb748"
+ },
+ "16c04c05-4e1e-47ac-9ec6-0f843b470c72": {
+  "metadata": {
+   "redirect": {
+    "intentId": "exampleEscalate",
+    "type": "flow"
+   },
+   "stateModifications": []
+  },
+  "modalities": {},
+  "canvasMetadata": {
+   "width": 240,
+   "x": 1080,
+   "y": 80,
+   "isMinimized": false,
+   "height": 111
+  },
+  "childNodes": [
+   {
+    "conditions": [
+     {
+      "left": {
+       "type": "node_status"
+      },
+      "operator": "eq",
+      "right": {
+       "type": "constant",
+       "value": "continuation"
+      }
+     }
+    ],
+    "nodeId": "f536b22a-962d-4c28-8800-ae20c26e5b6a"
+   }
+  ],
+  "messages": [],
+  "type": "redirect",
+  "nodeId": "16c04c05-4e1e-47ac-9ec6-0f843b470c72"
+ },
+ "1de1bdd8-69c0-4a4b-ab59-2e9042832dec": {
+  "metadata": {
+   "redirect": {
+    "intentId": "exampleEndConversation",
+    "type": "flow"
+   },
+   "stateModifications": []
+  },
+  "modalities": {},
+  "canvasMetadata": {
+   "width": 240,
+   "x": 1080,
+   "y": 170,
+   "isMinimized": false,
+   "height": 111
+  },
+  "childNodes": [
+   {
+    "conditions": [
+     {
+      "left": {
+       "type": "node_status"
+      },
+      "operator": "eq",
+      "right": {
+       "type": "constant",
+       "value": "continuation"
+      }
+     }
+    ],
+    "nodeId": "f536b22a-962d-4c28-8800-ae20c26e5b6a"
+   }
+  ],
+  "messages": [],
+  "type": "redirect",
+  "nodeId": "1de1bdd8-69c0-4a4b-ab59-2e9042832dec"
+ },
+ "b7e1c0a2-9d34-4f56-8a1b-1f2e3d4c5b6a": {
+  "metadata": {
+   "stateModifications": [],
+   "split": {}
+  },
+  "modalities": {},
+  "canvasMetadata": {
+   "width": 240,
+   "x": -200,
+   "y": -300,
+   "isMinimized": false,
+   "height": 140
+  },
+  "childNodes": [
+   {
+    "conditions": [
+     {
+      "left": {
+       "name": "exampleGreeted",
+       "type": "context"
+      },
+      "operator": "eq",
+      "right": {
+       "type": "constant",
+       "value": "true"
+      }
+     }
+    ],
+    "nodeId": "f536b22a-962d-4c28-8800-ae20c26e5b6a"
+   },
+   {
+    "conditions": [],
+    "nodeId": "0d951f17-8db2-4e56-ab99-4b8fb89cb748"
+   }
+  ],
+  "messages": [],
+  "type": "split",
+  "nodeId": "b7e1c0a2-9d34-4f56-8a1b-1f2e3d4c5b6a"
+ },
+ "d5ad2024-98ce-4e63-bb77-88e5dd0f362c": {
+  "metadata": {
+   "redirect": {
+    "intentId": "exampleBillingInquiry",
+    "type": "flow"
+   },
+   "stateModifications": []
+  },
+  "modalities": {},
+  "canvasMetadata": {
+   "width": 240,
+   "x": 1080,
+   "y": -190,
+   "isMinimized": false,
+   "height": 111
+  },
+  "childNodes": [
+   {
+    "conditions": [
+     {
+      "left": {
+       "type": "node_status"
+      },
+      "operator": "eq",
+      "right": {
+       "type": "constant",
+       "value": "continuation"
+      }
+     }
+    ],
+    "nodeId": "f536b22a-962d-4c28-8800-ae20c26e5b6a"
+   }
+  ],
+  "messages": [],
+  "type": "redirect",
+  "nodeId": "d5ad2024-98ce-4e63-bb77-88e5dd0f362c"
+ },
+ "f9bd18e4-91d9-40f9-a05e-cc1abe129564": {
+  "metadata": {
+   "redirect": {
+    "intentId": "exampleFileClaim",
+    "type": "flow"
+   },
+   "stateModifications": []
+  },
+  "modalities": {},
+  "canvasMetadata": {
+   "width": 240,
+   "x": 1080,
+   "y": -370,
+   "isMinimized": false,
+   "height": 111
+  },
+  "childNodes": [
+   {
+    "conditions": [
+     {
+      "left": {
+       "type": "node_status"
+      },
+      "operator": "eq",
+      "right": {
+       "type": "constant",
+       "value": "continuation"
+      }
+     }
+    ],
+    "nodeId": "f536b22a-962d-4c28-8800-ae20c26e5b6a"
+   }
+  ],
+  "messages": [],
+  "type": "redirect",
+  "nodeId": "f9bd18e4-91d9-40f9-a05e-cc1abe129564"
+ },
+ "242b97f3-792b-43ab-b4f9-4aaf3701565d": {
+  "metadata": {
+   "redirect": {
+    "intentId": "exampleKnowledgeLookup",
+    "type": "flow"
+   },
+   "stateModifications": []
+  },
+  "modalities": {},
+  "canvasMetadata": {
+   "width": 240,
+   "x": 700,
+   "y": -180,
+   "isMinimized": false,
+   "height": 111
+  },
+  "childNodes": [
+   {
+    "conditions": [
+     {
+      "left": {
+       "type": "node_status"
+      },
+      "operator": "eq",
+      "right": {
+       "type": "constant",
+       "value": "continuation"
+      }
+     }
+    ],
+    "nodeId": "f536b22a-962d-4c28-8800-ae20c26e5b6a"
+   }
+  ],
+  "messages": [],
+  "type": "redirect",
+  "nodeId": "242b97f3-792b-43ab-b4f9-4aaf3701565d"
+ },
+ "edd0be70-1069-4c92-b2d6-75f78bb8c2c3": {
+  "metadata": {
+   "redirect": {
+    "intentId": "exampleClaimStatus",
+    "type": "flow"
+   },
+   "stateModifications": []
+  },
+  "modalities": {},
+  "canvasMetadata": {
+   "width": 240,
+   "x": 1080,
+   "y": -280,
+   "isMinimized": false,
+   "height": 111
+  },
+  "childNodes": [
+   {
+    "conditions": [
+     {
+      "left": {
+       "type": "node_status"
+      },
+      "operator": "eq",
+      "right": {
+       "type": "constant",
+       "value": "continuation"
+      }
+     }
+    ],
+    "nodeId": "f536b22a-962d-4c28-8800-ae20c26e5b6a"
+   }
+  ],
+  "messages": [],
+  "type": "redirect",
+  "nodeId": "edd0be70-1069-4c92-b2d6-75f78bb8c2c3"
+ },
+ "2744f2d5-6a23-4ac8-9e25-ea5888483c21": {
+  "metadata": {
+   "stateModifications": []
+  },
+  "modalities": {},
+  "canvasMetadata": {
+   "width": 240,
+   "x": -393,
+   "y": -293,
+   "isMinimized": false,
+   "height": 111
+  },
+  "childNodes": [
+   {
+    "conditions": [],
+    "nodeId": "b7e1c0a2-9d34-4f56-8a1b-1f2e3d4c5b6a"
+   }
+  ],
+  "messages": [],
+  "type": "start",
+  "nodeId": "2744f2d5-6a23-4ac8-9e25-ea5888483c21"
+ },
+ "bf308d6b-9301-4c99-a7b3-c9fa7a49c61a": {
+  "metadata": {
+   "name": "IntentRouter",
+   "stateModifications": [],
+   "split": {
+    "modelType": "amazon-nova-2-lite"
+   }
+  },
+  "modalities": {},
+  "canvasMetadata": {
+   "width": 240,
+   "x": 700,
+   "y": -300,
+   "isMinimized": false,
+   "height": 160
+  },
+  "childNodes": [
+   {
+    "generativeCondition": {
+     "prompt": "The user was asked what they would like help with and replied: \"{System.utterance:NLX.System}\". Answer whether the user wants to file, open, start, or submit a NEW insurance claim that has not yet been filed (for example, first-time reporting of an accident, damage, loss, or theft). This does NOT include checking on, updating, or asking about the status of a claim that was already filed, and does NOT include general how-does-it-work questions. If the reply is not a request for help at all \u2014 for example an empty message, a bare date or date of birth, an identifier or reference number, a bare number, a person's name, or a yes/no answer \u2014 answer no."
+    },
+    "nodeId": "f9bd18e4-91d9-40f9-a05e-cc1abe129564"
+   },
+   {
+    "generativeCondition": {
+     "prompt": "The user was asked what they would like help with and replied: \"{System.utterance:NLX.System}\". Answer whether the user wants to check the STATUS, progress, or update of a claim they have ALREADY filed. If the reply is not a request for help at all \u2014 for example an empty message, a bare date or date of birth, an identifier or reference number, a bare number, a person's name, or a yes/no answer \u2014 answer no."
+    },
+    "nodeId": "edd0be70-1069-4c92-b2d6-75f78bb8c2c3"
+   },
+   {
+    "generativeCondition": {
+     "prompt": "The user was asked what they would like help with and replied: \"{System.utterance:NLX.System}\". Answer whether the user is asking about billing, their bill, a payment they owe, their premium, an amount due on their existing account, or their account balance \u2014 NOT the price of a new or additional policy. If the reply is not a request for help at all \u2014 for example an empty message, a bare date or date of birth, an identifier or reference number, a bare number, a person's name, or a yes/no answer \u2014 answer no."
+    },
+    "nodeId": "d5ad2024-98ce-4e63-bb77-88e5dd0f362c"
+   },
+   {
+    "generativeCondition": {
+     "prompt": "The user was asked what they would like help with and replied: \"{System.utterance:NLX.System}\". Answer whether the user wants a price quote, estimate, or to buy a new or additional insurance policy. If the reply is not a request for help at all \u2014 for example an empty message, a bare date or date of birth, an identifier or reference number, a bare number, a person's name, or a yes/no answer \u2014 answer no."
+    },
+    "nodeId": "873a4297-673f-4358-82d7-07357ce73266"
+   },
+   {
+    "generativeCondition": {
+     "prompt": "The user was asked what they would like help with and replied: \"{System.utterance:NLX.System}\". Answer whether the user wants to review, look up, or ask about the details or coverage of their EXISTING insurance policy. If the reply is not a request for help at all \u2014 for example an empty message, a bare date or date of birth, an identifier or reference number, a bare number, a person's name, or a yes/no answer \u2014 answer no."
+    },
+    "nodeId": "23df2836-a04f-4bf7-a4c1-7da87f971a8d"
+   },
+   {
+    "generativeCondition": {
+     "prompt": "The user was asked what they would like help with and replied: \"{System.utterance:NLX.System}\". Answer whether the user wants to speak to a human, a live agent, a representative, or asks to be transferred or escalated. If the reply is not a request for help at all \u2014 for example an empty message, a bare date or date of birth, an identifier or reference number, a bare number, a person's name, or a yes/no answer \u2014 answer no."
+    },
+    "nodeId": "16c04c05-4e1e-47ac-9ec6-0f843b470c72"
+   },
+   {
+    "generativeCondition": {
+     "prompt": "The user was asked what they would like help with and replied: \"{System.utterance:NLX.System}\". Answer whether the user wants to end the conversation, says goodbye, or indicates they are finished and need nothing more. If the reply is not a request for help at all \u2014 for example an empty message, a bare date or date of birth, an identifier or reference number, a bare number, a person's name, or a yes/no answer \u2014 answer no."
+    },
+    "nodeId": "1de1bdd8-69c0-4a4b-ab59-2e9042832dec"
+   },
+   {
+    "conditions": [],
+    "nodeId": "242b97f3-792b-43ab-b4f9-4aaf3701565d"
+   }
+  ],
+  "messages": [],
+  "type": "split",
+  "nodeId": "bf308d6b-9301-4c99-a7b3-c9fa7a49c61a"
+ },
+ "f536b22a-962d-4c28-8800-ae20c26e5b6a": {
+  "metadata": {
+   "choice": {
+    "associatedSlotIds": [],
+    "showChoices": false,
+    "choiceDisplayFormat": "dropdown",
+    "selectedChoiceLabel": "exampleMainIntent",
+    "source": "slotType",
+    "slotTypeId": "exampleMainIntent"
+   },
+   "stateModifications": []
+  },
+  "modalities": {},
+  "canvasMetadata": {
+   "width": 240,
+   "x": 320,
+   "y": -300,
+   "isMinimized": false,
+   "height": 147
+  },
+  "childNodes": [
+   {
+    "conditions": [
+     {
+      "left": {
+       "name": "exampleMainIntent",
+       "type": "slot"
+      },
+      "operator": "exists"
+     }
+    ],
+    "nodeId": "bf308d6b-9301-4c99-a7b3-c9fa7a49c61a"
+   },
+   {
+    "conditions": [
+     {
+      "left": {
+       "name": "exampleMainIntent",
+       "type": "slot"
+      },
+      "operator": "not_exists"
+     }
+    ],
+    "nodeId": "bf308d6b-9301-4c99-a7b3-c9fa7a49c61a"
+   }
+  ],
+  "messages": [
+   {
+    "messageId": "4848f317-8e6e-4ae8-8e0a-0b01babdebb9",
+    "metadata": {
+     "alternatePhrasings": []
+    },
+    "body": "What would you like to do?",
+    "type": "text",
+    "skipTranslation": false
+   }
+  ],
+  "type": "user_choice",
+  "nodeId": "f536b22a-962d-4c28-8800-ae20c26e5b6a"
+ },
+ "23df2836-a04f-4bf7-a4c1-7da87f971a8d": {
+  "metadata": {
+   "redirect": {
+    "intentId": "examplePolicyDetails",
+    "type": "flow"
+   },
+   "stateModifications": []
+  },
+  "modalities": {},
+  "canvasMetadata": {
+   "width": 240,
+   "x": 1080,
+   "y": -10,
+   "isMinimized": false,
+   "height": 111
+  },
+  "childNodes": [
+   {
+    "conditions": [
+     {
+      "left": {
+       "type": "node_status"
+      },
+      "operator": "eq",
+      "right": {
+       "type": "constant",
+       "value": "continuation"
+      }
+     }
+    ],
+    "nodeId": "f536b22a-962d-4c28-8800-ae20c26e5b6a"
+   }
+  ],
+  "messages": [],
+  "type": "redirect",
+  "nodeId": "23df2836-a04f-4bf7-a4c1-7da87f971a8d"
+ },
+ "873a4297-673f-4358-82d7-07357ce73266": {
+  "metadata": {
+   "redirect": {
+    "intentId": "exampleRequestQuote",
+    "type": "flow"
+   },
+   "stateModifications": []
+  },
+  "modalities": {},
+  "canvasMetadata": {
+   "width": 240,
+   "x": 1080,
+   "y": -100,
+   "isMinimized": false,
+   "height": 111
+  },
+  "childNodes": [
+   {
+    "conditions": [
+     {
+      "left": {
+       "type": "node_status"
+      },
+      "operator": "eq",
+      "right": {
+       "type": "constant",
+       "value": "continuation"
+      }
+     }
+    ],
+    "nodeId": "f536b22a-962d-4c28-8800-ae20c26e5b6a"
+   }
+  ],
+  "messages": [],
+  "type": "redirect",
+  "nodeId": "873a4297-673f-4358-82d7-07357ce73266"
+ }
+}

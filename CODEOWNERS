@@ -1,0 +1,30 @@
+# Code owners for terraform-provider-acxd.
+#
+# The paths below are listed separately from `*` because a change to any of them is a change to the
+# provider's PUBLIC INTERFACE: attribute names and types live in Terraform state, so renaming or
+# retyping one breaks existing configurations and is a major-version change (see CONTRIBUTING.md).
+
+* @amazon-connect/terraform-provider-acxd-maintainers
+
+# Resource and data-source schemas — attribute names, types and plan modifiers.
+/internal/provider/  @amazon-connect/terraform-provider-acxd-maintainers
+
+# The SDK client: auth headers, retry policy, and the write-time normalizers.
+/internal/client/  @amazon-connect/terraform-provider-acxd-maintainers
+
+# Published documentation. `docs/` is generated from schema descriptions and `templates/`.
+/docs/       @amazon-connect/terraform-provider-acxd-maintainers
+/templates/  @amazon-connect/terraform-provider-acxd-maintainers
+
+# Release and distribution surface: the installer, CI and the Go toolchain pin in go.mod.
+/CHANGELOG.md             @amazon-connect/terraform-provider-acxd-maintainers
+/scripts/install.sh       @amazon-connect/terraform-provider-acxd-maintainers
+/.github/                 @amazon-connect/terraform-provider-acxd-maintainers
+/go.mod                   @amazon-connect/terraform-provider-acxd-maintainers
+/go.sum                   @amazon-connect/terraform-provider-acxd-maintainers
+/.gitleaks.toml           @amazon-connect/terraform-provider-acxd-maintainers
+
+# Security posture and the promises made to adopters.
+/SECURITY.md      @amazon-connect/terraform-provider-acxd-maintainers
+/SUPPORT.md       @amazon-connect/terraform-provider-acxd-maintainers
+/CONTRIBUTING.md  @amazon-connect/terraform-provider-acxd-maintainers

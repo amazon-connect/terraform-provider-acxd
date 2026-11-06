@@ -1,0 +1,32 @@
+# Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved.
+# SPDX-License-Identifier: Apache-2.0
+
+# Production. Identical to dev.tfvars.example except for `environment` and `app_version` — which is
+# the point: if anything else has to differ, it belongs in variables.tf as a new variable rather than
+# as a second copy of the configuration.
+#
+#   cp prod.tfvars.example prod.tfvars
+#   TF_VAR_webhook_secret="$(get-secret acxd/prod/webhook)" terraform apply -var-file=prod.tfvars
+#
+# `.tfvars` is gitignored in this repository on purpose, which is why these ship as `.example`.
+# Copy, fill in, and do not commit the copy.
+
+environment = "production"
+
+workspace_ids = {
+  development = "00000000-0000-0000-0000-00000000dev0"
+  qa          = "00000000-0000-0000-0000-0000000000qa"
+  staging     = "00000000-0000-0000-0000-000000stage0"
+  production  = "00000000-0000-0000-0000-00000000prod"
+}
+
+webhook_urls = {
+  development = "https://dev.example.internal/webhook/"
+  qa          = "https://qa.example.internal/webhook/"
+  staging     = "https://staging.example.internal/webhook/"
+  production  = "https://api.example.com/webhook/"
+}
+
+# Promote by moving this forward and re-applying. The build_id change PATCHes the deployment in
+# place, which preserves the Connect alias binding.
+app_version = "v1.0.0"

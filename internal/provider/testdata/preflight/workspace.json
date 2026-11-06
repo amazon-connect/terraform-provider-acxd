@@ -1,0 +1,533 @@
+{
+ "contextVariables": [
+  "exampleCustomerId",
+  "exampleGreeted",
+  "exampleCustomerName"
+ ],
+ "dataRequests": {
+  "exampleFileClaimReview": {
+   "dataRequestId": "exampleFileClaimReview",
+   "type": "object",
+   "webhook": {
+    "method": "POST",
+    "environments": {
+     "production": {
+      "headers": [
+       {
+        "dynamic": false,
+        "value": "FIXTURE-SHARED-SECRET-REDACTED",
+        "key": "x-nlx-shared-secret",
+        "required": true
+       }
+      ],
+      "url": "https://webhook.example.com/"
+     },
+     "development": {
+      "headers": [
+       {
+        "dynamic": false,
+        "value": "FIXTURE-SHARED-SECRET-REDACTED",
+        "key": "x-nlx-shared-secret",
+        "required": true
+       }
+      ],
+      "url": "https://webhook.example.com/"
+     }
+    },
+    "sendContext": true,
+    "implementation": "external"
+   },
+   "requestSchema": {
+    "type": "object",
+    "properties": {
+     "customerId": {
+      "type": "string"
+     },
+     "claimType": {
+      "type": "string"
+     },
+     "description": {
+      "type": "string"
+     },
+     "incidentDate": {
+      "type": "string"
+     }
+    }
+   },
+   "responseSchema": {
+    "type": "object",
+    "properties": {
+     "nextSteps": {
+      "type": "string"
+     },
+     "accepted": {
+      "type": "boolean"
+     },
+     "claimId": {
+      "type": "string"
+     },
+     "status": {
+      "type": "string"
+     }
+    }
+   },
+   "sensitive": false,
+   "createdAt": "2026-08-20T14:40:51.414Z",
+   "updatedAt": "2026-08-20T14:40:51.414Z",
+   "updatedBy": "example-api"
+  },
+  "exampleGetBillingOverdue": {
+   "dataRequestId": "exampleGetBillingOverdue",
+   "type": "object",
+   "webhook": {
+    "method": "POST",
+    "environments": {
+     "production": {
+      "headers": [
+       {
+        "dynamic": false,
+        "value": "FIXTURE-SHARED-SECRET-REDACTED",
+        "key": "x-nlx-shared-secret",
+        "required": true
+       }
+      ],
+      "url": "https://webhook.example.com/"
+     },
+     "development": {
+      "headers": [
+       {
+        "dynamic": false,
+        "value": "FIXTURE-SHARED-SECRET-REDACTED",
+        "key": "x-nlx-shared-secret",
+        "required": true
+       }
+      ],
+      "url": "https://webhook.example.com/"
+     }
+    },
+    "sendContext": true,
+    "implementation": "external"
+   },
+   "requestSchema": {
+    "type": "object",
+    "properties": {
+     "customerId": {
+      "type": "string"
+     },
+     "policyId": {
+      "type": "string"
+     }
+    }
+   },
+   "responseSchema": {
+    "type": "object",
+    "properties": {
+     "balance": {
+      "type": "number"
+     },
+     "dueDate": {
+      "type": "string"
+     },
+     "status": {
+      "type": "string"
+     }
+    }
+   },
+   "sensitive": false,
+   "createdAt": "2026-08-20T14:40:51.019Z",
+   "updatedAt": "2026-08-20T14:40:51.019Z",
+   "updatedBy": "example-api"
+  },
+  "exampleGetPolicy": {
+   "dataRequestId": "exampleGetPolicy",
+   "type": "object",
+   "webhook": {
+    "method": "POST",
+    "environments": {
+     "production": {
+      "headers": [
+       {
+        "dynamic": false,
+        "value": "FIXTURE-SHARED-SECRET-REDACTED",
+        "key": "x-nlx-shared-secret",
+        "required": true
+       }
+      ],
+      "url": "https://webhook.example.com/"
+     },
+     "development": {
+      "headers": [
+       {
+        "dynamic": false,
+        "value": "FIXTURE-SHARED-SECRET-REDACTED",
+        "key": "x-nlx-shared-secret",
+        "required": true
+       }
+      ],
+      "url": "https://webhook.example.com/"
+     }
+    },
+    "sendContext": true,
+    "implementation": "external"
+   },
+   "requestSchema": {
+    "type": "object",
+    "properties": {
+     "customerId": {
+      "type": "string"
+     },
+     "dob": {
+      "type": "string"
+     }
+    }
+   },
+   "responseSchema": {
+    "type": "object",
+    "properties": {
+     "policies": {
+      "type": "array",
+      "items": {
+       "type": "object",
+       "properties": {
+        "collision": {
+         "type": "number"
+        },
+        "premium": {
+         "type": "number"
+        },
+        "policyId": {
+         "type": "string"
+        },
+        "liability": {
+         "type": "number"
+        },
+        "deductible": {
+         "type": "number"
+        },
+        "type": {
+         "type": "string"
+        },
+        "comprehensive": {
+         "type": "number"
+        },
+        "status": {
+         "type": "string"
+        }
+       }
+      }
+     },
+     "verified": {
+      "type": "boolean"
+     },
+     "profile": {
+      "type": "object",
+      "properties": {
+       "customerId": {
+        "type": "string"
+       },
+       "name": {
+        "type": "string"
+       }
+      }
+     }
+    }
+   },
+   "sensitive": false,
+   "createdAt": "2026-08-20T14:40:50.620Z",
+   "updatedAt": "2026-08-20T14:40:50.620Z",
+   "updatedBy": "example-api"
+  },
+  "exampleGetQuote": {
+   "dataRequestId": "exampleGetQuote",
+   "type": "object",
+   "webhook": {
+    "method": "POST",
+    "environments": {
+     "production": {
+      "headers": [
+       {
+        "dynamic": false,
+        "value": "FIXTURE-SHARED-SECRET-REDACTED",
+        "key": "x-nlx-shared-secret",
+        "required": true
+       }
+      ],
+      "url": "https://webhook.example.com/"
+     },
+     "development": {
+      "headers": [
+       {
+        "dynamic": false,
+        "value": "FIXTURE-SHARED-SECRET-REDACTED",
+        "key": "x-nlx-shared-secret",
+        "required": true
+       }
+      ],
+      "url": "https://webhook.example.com/"
+     }
+    },
+    "sendContext": true,
+    "implementation": "external"
+   },
+   "requestSchema": {
+    "type": "object",
+    "properties": {
+     "coverageLevel": {
+      "type": "string"
+     },
+     "policyType": {
+      "type": "string"
+     }
+    }
+   },
+   "responseSchema": {
+    "type": "object",
+    "properties": {
+     "quoteId": {
+      "type": "string"
+     },
+     "coverageLevel": {
+      "type": "string"
+     },
+     "deductible": {
+      "type": "number"
+     },
+     "monthlyPremium": {
+      "type": "number"
+     }
+    }
+   },
+   "sensitive": false,
+   "createdAt": "2026-08-20T14:40:49.144Z",
+   "updatedAt": "2026-08-20T14:40:49.144Z",
+   "updatedBy": "example-api"
+  },
+  "exampleFileClaim": {
+   "dataRequestId": "exampleFileClaim",
+   "type": "object",
+   "webhook": {
+    "method": "POST",
+    "environments": {
+     "production": {
+      "headers": [
+       {
+        "dynamic": false,
+        "value": "FIXTURE-SHARED-SECRET-REDACTED",
+        "key": "x-nlx-shared-secret",
+        "required": true
+       }
+      ],
+      "url": "https://webhook.example.com/"
+     },
+     "development": {
+      "headers": [
+       {
+        "dynamic": false,
+        "value": "FIXTURE-SHARED-SECRET-REDACTED",
+        "key": "x-nlx-shared-secret",
+        "required": true
+       }
+      ],
+      "url": "https://webhook.example.com/"
+     }
+    },
+    "sendContext": true,
+    "implementation": "external"
+   },
+   "requestSchema": {
+    "type": "object",
+    "properties": {
+     "customerId": {
+      "type": "string"
+     },
+     "claimType": {
+      "type": "string"
+     },
+     "description": {
+      "type": "string"
+     },
+     "incidentDate": {
+      "type": "string"
+     }
+    }
+   },
+   "responseSchema": {
+    "type": "object",
+    "properties": {
+     "nextSteps": {
+      "type": "string"
+     },
+     "accepted": {
+      "type": "boolean"
+     },
+     "claimId": {
+      "type": "string"
+     },
+     "status": {
+      "type": "string"
+     }
+    }
+   },
+   "sensitive": false,
+   "createdAt": "2026-08-20T14:40:48.969Z",
+   "updatedAt": "2026-08-20T14:40:48.969Z",
+   "updatedBy": "example-api"
+  },
+  "exampleGetBilling": {
+   "dataRequestId": "exampleGetBilling",
+   "type": "object",
+   "webhook": {
+    "method": "POST",
+    "environments": {
+     "production": {
+      "headers": [
+       {
+        "dynamic": false,
+        "value": "FIXTURE-SHARED-SECRET-REDACTED",
+        "key": "x-nlx-shared-secret",
+        "required": true
+       }
+      ],
+      "url": "https://webhook.example.com/"
+     },
+     "development": {
+      "headers": [
+       {
+        "dynamic": false,
+        "value": "FIXTURE-SHARED-SECRET-REDACTED",
+        "key": "x-nlx-shared-secret",
+        "required": true
+       }
+      ],
+      "url": "https://webhook.example.com/"
+     }
+    },
+    "sendContext": true,
+    "implementation": "external"
+   },
+   "requestSchema": {
+    "type": "object",
+    "properties": {
+     "customerId": {
+      "type": "string"
+     },
+     "policyId": {
+      "type": "string"
+     }
+    }
+   },
+   "responseSchema": {
+    "type": "object",
+    "properties": {
+     "amountDue": {
+      "type": "number"
+     },
+     "found": {
+      "type": "boolean"
+     },
+     "balance": {
+      "type": "number"
+     },
+     "policyId": {
+      "type": "string"
+     },
+     "dueDate": {
+      "type": "string"
+     },
+     "status": {
+      "type": "string"
+     }
+    }
+   },
+   "sensitive": false,
+   "createdAt": "2026-08-20T14:40:47.585Z",
+   "updatedAt": "2026-08-20T14:40:47.585Z",
+   "updatedBy": "example-api"
+  },
+  "exampleGetClaimStatus": {
+   "dataRequestId": "exampleGetClaimStatus",
+   "type": "object",
+   "webhook": {
+    "method": "POST",
+    "environments": {
+     "production": {
+      "headers": [
+       {
+        "dynamic": false,
+        "value": "FIXTURE-SHARED-SECRET-REDACTED",
+        "key": "x-nlx-shared-secret",
+        "required": true
+       }
+      ],
+      "url": "https://webhook.example.com/"
+     },
+     "development": {
+      "headers": [
+       {
+        "dynamic": false,
+        "value": "FIXTURE-SHARED-SECRET-REDACTED",
+        "key": "x-nlx-shared-secret",
+        "required": true
+       }
+      ],
+      "url": "https://webhook.example.com/"
+     }
+    },
+    "sendContext": true,
+    "implementation": "external"
+   },
+   "requestSchema": {
+    "type": "object",
+    "properties": {
+     "customerId": {
+      "type": "string"
+     }
+    }
+   },
+   "responseSchema": {
+    "type": "object",
+    "properties": {
+     "claims": {
+      "type": "array",
+      "items": {
+       "type": "object",
+       "properties": {
+        "claimId": {
+         "type": "string"
+        },
+        "submitted": {
+         "type": "string"
+        },
+        "type": {
+         "type": "string"
+        },
+        "status": {
+         "type": "string"
+        }
+       }
+      }
+     },
+     "nextSteps": {
+      "type": "string"
+     },
+     "claimSummary": {
+      "type": "string"
+     },
+     "found": {
+      "type": "boolean"
+     },
+     "status": {
+      "type": "string"
+     }
+    }
+   },
+   "sensitive": false,
+   "createdAt": "2026-08-20T14:40:47.451Z",
+   "updatedAt": "2026-08-20T14:40:47.451Z",
+   "updatedBy": "example-api"
+  }
+ },
+ "knowledgeBases": [
+  "3f285d16-74b3-4f39-9971-1fc983010fa6"
+ ]
+}

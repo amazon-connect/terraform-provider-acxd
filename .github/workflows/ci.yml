@@ -1,0 +1,287 @@
+# Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved.
+# SPDX-License-Identifier: Apache-2.0
+
+name: CI
+
+# Assumes the provider is the repository root, which Terraform Registry publishing also requires.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: build / vet / test (go ${{ matrix.go }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        # 1.26.10 is the SECURITY FLOOR declared in go.mod: earlier releases carry known
+        # crypto/x509 and net/http vulnerabilities this code reaches, and Go 1.25 is out of
+        # security support. The matrix tests that floor plus the current stable release.
+        go: ['1.26.10', 'stable']
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
+        with:
+          go-version: ${{ matrix.go }}
+          cache-dependency-path: go.sum
+
+      # Deps are PINNED on purpose (framework 1.15.0 / testing 1.13.0 /
+      # plugin-go 0.27.0 are a known-compatible set). `-mod=readonly` makes CI
+      # fail loudly rather than silently resolving different versions.
+      - name: Download modules
+        run: go mod download
+
+      - name: Verify module checksums
+        run: go mod verify
+
+      - name: Build
+        run: go build -mod=readonly ./...
+
+      - name: Vet
+        run: go vet ./...
+
+      # TF_ACC is deliberately unset: the acceptance tests self-skip without it,
+      # so this job never touches a real ACXD workspace.
+      - name: Unit tests
+        run: go test -mod=readonly ./... -timeout=120s
+
+  fmt:
+    name: gofmt
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
+        with:
+          go-version: stable
+          cache-dependency-path: go.sum
+      # -s matches what `make fmt` applies, so the two can never disagree.
+      - name: gofmt -l -s
+        run: |
+          unformatted="$(gofmt -l -s .)"
+          if [ -n "$unformatted" ]; then
+            echo "::error::Not gofmt-clean. Run 'make fmt' and commit the result."
+            echo "$unformatted"
+            gofmt -d -s .
+            exit 1
+          fi
+
+  lint:
+    name: golangci-lint
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      # Required step, not a convenience: the action has shipped no Go installer of its
+      # own since v4, and it reuses setup-go's module/build cache.
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
+        with:
+          go-version: stable
+          cache-dependency-path: go.sum
+
+      # Both versions are pinned, for different reasons. The ACTION at a major, so a
+      # patch fix lands without a PR here. The LINTER exactly, because every
+      # golangci-lint release adds checks: on `latest`, a PR that changed nothing could
+      # fail, which is exactly the flakiness that got lint declared "optional" before.
+      # Bumping v2.12.2 is therefore a deliberate commit that owns its new findings.
+      #
+      # The enabled set lives in .golangci.yml (verified clean on 2.8.0 and 2.12.2). The
+      # action validates that file against the golangci-lint JSONSchema before running,
+      # so a typo'd key fails here instead of silently disabling a linter.
+      #
+      # No `args: --timeout=...`: golangci-lint v2 disables the work timeout by default,
+      # and the job step limit is the real backstop.
+      - uses: golangci/golangci-lint-action@ba0d7d2ec06a0ea1cb5fa41b2e4a3ab91d21278a # v9.3.0
+        with:
+          version: v2.12.2
+
+  docs:
+    name: docs / examples fmt
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
+        with:
+          go-version: stable
+          cache-dependency-path: go.sum
+
+      # tfplugindocs shells out to `terraform` to export the schema, so this is required
+      # here and not just in the `schema` job.
+      - uses: hashicorp/setup-terraform@b9cd54a3c349d3f38e8881555d616ced269862dd # v3.1.2
+        with:
+          # Pinned, and 1.11 or later: write-only arguments exist only from 1.11, and the
+          # rendered docs depend on the schema this version exports.
+          terraform_version: "1.14.1"
+          terraform_wrapper: false
+
+      # Examples are rendered VERBATIM into docs/, so unformatted HCL would ship to the
+      # Registry as the copy-pasteable snippet.
+      - name: terraform fmt examples
+        run: make tffmtcheck
+
+      # The gate that matters: docs/ is generated, so a schema or example change committed
+      # without re-running the generator produces a WRONG Registry page — the wrong
+      # attribute list, or an example that no longer matches the schema — and nothing on
+      # this side of the repo ever renders it. Pinned generator version (see GNUmakefile),
+      # so only a deliberate bump can change the expected output.
+      - name: docs are up to date
+        run: make docscheck
+
+  schema:
+    name: terraform provider schema
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
+        with:
+          go-version: stable
+          cache-dependency-path: go.sum
+
+      - uses: hashicorp/setup-terraform@b9cd54a3c349d3f38e8881555d616ced269862dd # v3.1.2
+        with:
+          # Pinned, and 1.11 or later: write-only arguments exist only from 1.11, and the
+          # rendered docs depend on the schema this version exports.
+          terraform_version: "1.14.1"
+          terraform_wrapper: false
+
+      - name: Build plugin
+        run: go build -o "$RUNNER_TEMP/plugins/terraform-provider-acxd" .
+
+      # Loads the freshly-built plugin over the go-plugin handshake and asks it
+      # for its schema. This catches what a Go build cannot: a malformed
+      # attribute, a Required+Computed conflict, or a resource that fails to
+      # register — i.e. a provider that compiles but that Terraform cannot use.
+      #
+      # dev_overrides (rather than a filesystem mirror) so no fake registry entry
+      # or version pinning is needed. No credentials required: `validate` and
+      # `providers schema` never invoke the provider's Configure.
+      - name: Validate schema
+        run: |
+          set -euo pipefail
+          cat > "$RUNNER_TEMP/acxdrc" <<EOF
+          provider_installation {
+            dev_overrides { "amazon-connect/acxd" = "$RUNNER_TEMP/plugins" }
+            direct {}
+          }
+          EOF
+          workdir="$RUNNER_TEMP/schemacheck"
+          mkdir -p "$workdir"
+          cat > "$workdir/main.tf" <<'EOF'
+          terraform {
+            required_providers {
+              acxd = { source = "amazon-connect/acxd" }
+            }
+          }
+          provider "acxd" {
+            region = "us-east-1"
+          }
+          EOF
+          cd "$workdir"
+          export TF_CLI_CONFIG_FILE="$RUNNER_TEMP/acxdrc"
+          terraform validate
+          terraform providers schema -json > schema.json
+
+          # Sanity-check that the schema actually round-tripped, so an
+          # accidentally-empty Resources() cannot pass this gate. The specific
+          # resource list is deliberately NOT hardcoded here: it changes as
+          # resources are added, and a stale list in CI would either block a
+          # legitimate addition or quietly stop checking. `acxd_flow` is the
+          # canonical resource and its absence means registration is broken.
+          python3 - <<'PY'
+          import json, sys
+          schemas = json.load(open("schema.json")).get("provider_schemas", {})
+          key = next((k for k in schemas if k.endswith("/acxd")), None)
+          if key is None:
+              sys.exit("::error::acxd provider absent from `terraform providers schema` output")
+          resources = schemas[key].get("resource_schemas", {})
+          if "acxd_flow" not in resources:
+              sys.exit("::error::acxd_flow missing — resource registration is broken")
+          print(f"provider schema OK: {len(resources)} resources, "
+                f"{len(schemas[key].get('data_source_schemas', {}))} data sources")
+          PY
+
+  vulncheck:
+    name: govulncheck
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
+        with:
+          go-version: stable
+          cache-dependency-path: go.sum
+      # Known CVEs in dependencies AND the Go standard library, call-graph aware: it reports only
+      # what this code can reach. Pinned so a new upstream release cannot turn an unchanged commit red.
+      - name: govulncheck
+        run: go run golang.org/x/vuln/cmd/govulncheck@v1.1.4 ./...
+
+  secrets:
+    name: secret scanning (gitleaks)
+    runs-on: ubuntu-latest
+    env:
+      GITLEAKS_VERSION: 8.30.1
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+          fetch-depth: 0   # scan the full history, not only the tip
+      # The binary rather than gitleaks-action: the action requires a paid license key for
+      # organization repositories. Checksum-verified against the release's own manifest.
+      - name: Install gitleaks
+        run: |
+          set -euo pipefail
+          base="https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}"
+          tarball="gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+          curl -sSfL -o "$RUNNER_TEMP/$tarball" "$base/$tarball"
+          curl -sSfL -o "$RUNNER_TEMP/checksums.txt" "$base/gitleaks_${GITLEAKS_VERSION}_checksums.txt"
+          (cd "$RUNNER_TEMP" && grep " $tarball\$" checksums.txt | sha256sum -c -)
+          tar -xzf "$RUNNER_TEMP/$tarball" -C "$RUNNER_TEMP" gitleaks
+      # .gitleaks.toml extends the default ruleset with the acxd_live_ token rule. A finding fails
+      # the job; output is redacted so a real leak is not copied into the log.
+      - name: Scan
+        run: |
+          "$RUNNER_TEMP/gitleaks" git --config .gitleaks.toml --redact --no-banner --verbose .
+
+  workflows:
+    # Static analysis of these workflow files and the Dependabot config: unpinned actions, credential persistence, template
+    # injection, dangerous triggers, excessive permissions. zizmor is version- and hash-pinned like
+    # every other scanner here, so a new upstream rule cannot turn an unchanged commit red. Bump the
+    # version and the hash together (the hash is for the manylinux x86_64 wheel on PyPI).
+    name: workflow security (zizmor)
+    runs-on: ubuntu-latest
+    env:
+      ZIZMOR_VERSION: "1.31.1"
+      ZIZMOR_SHA256: "58e878eb2dbd2c6183c105e1ac28c14f7dd1eca44a783f1fe2a69647d012c410"
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - name: zizmor
+        run: |
+          python3 -m venv /tmp/zizmor
+          printf 'zizmor==%s --hash=sha256:%s\n' "$ZIZMOR_VERSION" "$ZIZMOR_SHA256" > /tmp/zizmor-req.txt
+          /tmp/zizmor/bin/pip install --quiet --require-hashes --only-binary :all: -r /tmp/zizmor-req.txt
+          /tmp/zizmor/bin/zizmor --offline --no-progress --format plain .github/

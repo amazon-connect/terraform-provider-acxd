@@ -1,0 +1,94 @@
+# Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved.
+# SPDX-License-Identifier: Apache-2.0
+
+# Linting IS a gate: .github/workflows/ci.yml fails the build on any finding here,
+# and the version is pinned there so a linter release can never break main on its own.
+#
+# The set below is deliberately small and every entry is clean today, so a new finding
+# means a new defect rather than a config argument. Nothing is blanket-disabled and
+# there is not a single nolint directive in the tree.
+version: "2"
+
+linters:
+  # `standard` is errcheck + govet + ineffassign + staticcheck + unused. staticcheck in
+  # v2 already subsumes gosimple and stylecheck, so those are not separate entries.
+  default: standard
+  enable:
+    # Security lints, so `make lint` catches what the AppSec-facing CI job catches. The one
+    # finding this repo has is G404 (math/rand for retry jitter), suppressed inline with a
+    # reason, using gosec's own `#nosec` directive, which golangci-lint also honours.
+    - gosec
+    # An HTTP client is the whole point of internal/client, and a leaked response body
+    # leaks a connection for the life of the provider process.
+    - bodyclose
+    # Retries are classified with errors.Is/As over syscall errnos and *net.DNSError
+    # (client.go isTransientNetErr), which only works if every wrap uses %w.
+    - errorlint
+    # Left at the default locale on purpose. The prose here is British English
+    # ("behaviour", "honour", "modelled"); `locale: US` turns 24 of those into findings,
+    # which is a dialect argument, not a defect. Unset, only genuine typos are reported.
+    - misspell
+    # Keeps a silenced finding from being invisible: any future nolint must name its
+    # linter and carry an explanation, or this fails.
+    - nolintlint
+    - revive
+    # Terraform state plumbing converts between int64/float64/string constantly, so a
+    # no-op conversion here usually means a misread of what the framework already gives us.
+    - unconvert
+
+  settings:
+    nolintlint:
+      require-explanation: true
+      require-specific: true
+      allow-unused: false
+
+    revive:
+      # Rules are enumerated rather than taking revive's default golint set, because
+      # three of that set's rules are pure noise for a provider whose packages are all
+      # under internal/: `exported` and `package-comments` want doc comments for a public
+      # API that does not exist (15 findings, nearly all on the New*Resource constructors
+      # that the framework calls and a user never sees), and `unused-parameter` fires on
+      # the http.HandlerFunc signature the retry tests must match (9 findings).
+      # Enumerating also means adding a rule is a deliberate commit rather than something
+      # a linter upgrade does to main.
+      rules:
+        - name: blank-imports
+        - name: context-as-argument
+        - name: context-keys-type
+        - name: dot-imports
+        - name: empty-block
+        - name: error-naming
+        - name: error-return
+        - name: error-strings
+        - name: errorf
+        - name: increment-decrement
+        - name: indent-error-flow
+        - name: range
+        - name: receiver-naming
+        - name: redefines-builtin-id
+        - name: superfluous-else
+        - name: time-naming
+        - name: unexported-return
+        - name: unreachable-code
+        - name: var-declaration
+        - name: var-naming
+
+  # No exclusions, and specifically no *_test.go carve-out: the whole tree is already
+  # clean under this exact set, so excluding the tests would only hide future regressions.
+  # The errors this repo ignores ON PURPOSE — the best-effort DELETE that reaps the
+  # empty-shell flow a failed POST leaves behind (resource_flow.go), the httptest
+  # w.Write calls — are already spelled `_, _ = ...`, which errcheck accepts, so that
+  # intent stays visible at the call site rather than buried in this file.
+  exclusions:
+    rules:
+      # gosec off in tests, matching the standalone tool's own default (it skips _test.go
+      # unless asked). Every finding there is G304 — a test reading a file in this repo by a
+      # computed path, e.g. docs/resources/<type>.md — which is precisely what those tests do.
+      # Keeping it on would mean six permanent suppressions in code that never ships.
+      - path: _test\.go
+        linters:
+          - gosec
+
+# Formatters are intentionally NOT configured here. `gofmt -l -s` is already a separate
+# required CI job plus `make fmt`/`make fmtcheck`; wiring it in twice means two places
+# to keep in sync and a confusing double failure.

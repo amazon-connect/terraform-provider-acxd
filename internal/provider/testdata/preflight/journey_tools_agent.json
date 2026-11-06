@@ -1,0 +1,398 @@
+{
+ "_comment": "Structure captured read-only on 2026-10-30 from a live agent whose Generative Journey calls a flow-module data request as a dataRequest tool. Every prompt, message and description is a placeholder, ids that described the agent are renamed, updatedBy and timestamps are stripped, and the module id is a placeholder.",
+ "contextVariables": [
+  "pvtExit",
+  "pvtNonce",
+  "pvtProbe"
+ ],
+ "dataRequests": {
+  "lookupTool": {
+   "dataRequestId": "lookupTool",
+   "description": "Placeholder description.",
+   "requestSchema": {
+    "properties": {
+     "nonce": {
+      "description": "Placeholder description.",
+      "type": "string"
+     },
+     "probe": {
+      "description": "Placeholder description.",
+      "type": "string"
+     },
+     "question": {
+      "description": "Placeholder description.",
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "responseSchema": {
+    "properties": {
+     "answer": {
+      "type": "string"
+     },
+     "detail": {
+      "type": "string"
+     },
+     "echoedNonce": {
+      "type": "string"
+     },
+     "gatewayAddress": {
+      "type": "string"
+     },
+     "gatewayPrivate": {
+      "type": "string"
+     },
+     "latencyMs": {
+      "type": "string"
+     },
+     "policyId": {
+      "type": "string"
+     },
+     "reason": {
+      "type": "string"
+     },
+     "status": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "sensitive": false,
+   "type": "object",
+   "webhook": {
+    "flowModule": {
+     "alias": "$LATEST",
+     "mockResponse": "{\"status\": \"SUCCESS\", \"answer\": \"placeholder\"}",
+     "moduleId": "00000000-0000-4000-8000-0000000f10e0"
+    },
+    "implementation": "flow-module",
+    "sendContext": true
+   }
+  }
+ },
+ "flows": {
+  "toolagent": {
+   "description": "Placeholder description.",
+   "flowId": "toolagent",
+   "languageCodes": [
+    "en-US"
+   ],
+   "mainLanguageCode": "en-US",
+   "nodes": {
+    "29738b62-5065-4ff3-acd4-4c539708323e": {
+     "canvasMetadata": {
+      "x": 0,
+      "y": 320
+     },
+     "childNodes": [
+      {
+       "conditions": [],
+       "nodeId": "c01ed665-c81d-4e0e-8cc9-857172a85df5"
+      }
+     ],
+     "messages": [
+      {
+       "body": "Placeholder body.",
+       "messageId": "eb6e65cf-e622-4c22-8478-31e971613717",
+       "type": "text"
+      }
+     ],
+     "metadata": {
+      "async": false,
+      "name": "greet"
+     },
+     "nodeId": "29738b62-5065-4ff3-acd4-4c539708323e",
+     "type": "basic"
+    },
+    "85a7c60e-570c-4207-886a-8a667d8957cf": {
+     "canvasMetadata": {
+      "x": 0,
+      "y": 640
+     },
+     "childNodes": [
+      {
+       "conditions": [],
+       "nodeId": "c1d83bba-7001-4aef-a8c1-cc5187767cb2"
+      }
+     ],
+     "messages": [
+      {
+       "body": "Placeholder body.",
+       "messageId": "2e172b73-baac-4787-b1d9-92fd7315d76d",
+       "type": "text"
+      }
+     ],
+     "metadata": {
+      "async": false,
+      "name": "goodbye",
+      "stateModifications": [
+       {
+        "modification": "set",
+        "name": "pvtExit",
+        "type": "context",
+        "value": {
+         "type": "constant",
+         "value": "goodbye"
+        }
+       }
+      ]
+     },
+     "nodeId": "85a7c60e-570c-4207-886a-8a667d8957cf",
+     "type": "basic"
+    },
+    "8bb466ca-7455-42b9-9935-67d440c51bcb": {
+     "canvasMetadata": {
+      "x": 0,
+      "y": 960
+     },
+     "childNodes": [],
+     "messages": [
+      {
+       "body": "Placeholder body.",
+       "messageId": "57ba295f-e528-4ff4-b17b-fe87a765528a",
+       "type": "text"
+      }
+     ],
+     "metadata": {
+      "async": false,
+      "name": "handoff",
+      "stateModifications": [
+       {
+        "modification": "set",
+        "name": "pvtExit",
+        "type": "context",
+        "value": {
+         "type": "constant",
+         "value": "human"
+        }
+       }
+      ]
+     },
+     "nodeId": "8bb466ca-7455-42b9-9935-67d440c51bcb",
+     "type": "escalate"
+    },
+    "8c8bc65a-9812-44a8-834b-771611923297": {
+     "canvasMetadata": {
+      "x": 0,
+      "y": 160
+     },
+     "childNodes": [
+      {
+       "conditions": [],
+       "nodeId": "29738b62-5065-4ff3-acd4-4c539708323e"
+      }
+     ],
+     "messages": [],
+     "metadata": {
+      "async": false,
+      "name": "start"
+     },
+     "nodeId": "8c8bc65a-9812-44a8-834b-771611923297",
+     "type": "start"
+    },
+    "c01ed665-c81d-4e0e-8cc9-857172a85df5": {
+     "canvasMetadata": {
+      "x": 0,
+      "y": 480
+     },
+     "childNodes": [
+      {
+       "conditions": [
+        {
+         "left": {
+          "name": "System.gjConditionIndex",
+          "type": "system"
+         },
+         "operator": "eq",
+         "right": {
+          "type": "constant",
+          "value": 0
+         }
+        }
+       ],
+       "name": "Goodbye",
+       "nodeId": "85a7c60e-570c-4207-886a-8a667d8957cf"
+      },
+      {
+       "conditions": [
+        {
+         "left": {
+          "name": "System.gjConditionIndex",
+          "type": "system"
+         },
+         "operator": "eq",
+         "right": {
+          "type": "constant",
+          "value": 1
+         }
+        }
+       ],
+       "name": "WantsHuman",
+       "nodeId": "8bb466ca-7455-42b9-9935-67d440c51bcb"
+      },
+      {
+       "conditions": [
+        {
+         "left": {
+          "name": "System.gjConditionIndex",
+          "type": "system"
+         },
+         "operator": "eq",
+         "right": {
+          "type": "constant",
+          "value": 2
+         }
+        }
+       ],
+       "name": "PolicyUnavailable",
+       "nodeId": "c5f6dc35-3b25-4fb5-bff2-42dd58549405"
+      },
+      {
+       "conditions": [
+        {
+         "left": {
+          "type": "node_status"
+         },
+         "operator": "eq",
+         "right": {
+          "type": "constant",
+          "value": "timeout"
+         }
+        }
+       ],
+       "name": "timeout",
+       "nodeId": "85a7c60e-570c-4207-886a-8a667d8957cf"
+      },
+      {
+       "conditions": [
+        {
+         "left": {
+          "type": "node_status"
+         },
+         "operator": "eq",
+         "right": {
+          "type": "constant",
+          "value": "failure"
+         }
+        }
+       ],
+       "name": "failure",
+       "nodeId": "c5f6dc35-3b25-4fb5-bff2-42dd58549405"
+      }
+     ],
+     "messages": [],
+     "metadata": {
+      "async": false,
+      "generativeJourney": {
+       "enableZeroTurnMode": false,
+       "exitConditions": [
+        {
+         "name": "Goodbye",
+         "prompt": "Placeholder prompt."
+        },
+        {
+         "name": "WantsHuman",
+         "prompt": "Placeholder prompt."
+        },
+        {
+         "name": "PolicyUnavailable",
+         "prompt": "Placeholder prompt."
+        }
+       ],
+       "maxSteps": 10,
+       "maxTokens": 4096,
+       "modelType": "anthropic.claude-haiku-4-5",
+       "prompt": "Placeholder prompt.",
+       "promptVersion": "latest",
+       "temperature": 0.2,
+       "tools": [
+        {
+         "dataRequest": {
+          "action": "",
+          "dataRequestId": "lookupTool",
+          "integrationName": "",
+          "payload": {
+           "nonce": {
+            "type": "value",
+            "value": {
+             "name": "pvtNonce",
+             "type": "context"
+            }
+           },
+           "probe": {
+            "type": "value",
+            "value": {
+             "name": "pvtProbe",
+             "type": "context"
+            }
+           },
+           "question": {
+            "description": "Placeholder description.",
+            "type": "prompt"
+           }
+          },
+          "provider": ""
+         },
+         "prompt": "Placeholder prompt.",
+         "timeoutMs": 8000,
+         "type": "dataRequest"
+        }
+       ]
+      },
+      "name": "agent"
+     },
+     "nodeId": "c01ed665-c81d-4e0e-8cc9-857172a85df5",
+     "type": "generative_journey"
+    },
+    "c1d83bba-7001-4aef-a8c1-cc5187767cb2": {
+     "canvasMetadata": {
+      "x": 0,
+      "y": 800
+     },
+     "childNodes": [],
+     "messages": [],
+     "metadata": {
+      "async": false,
+      "name": "end"
+     },
+     "nodeId": "c1d83bba-7001-4aef-a8c1-cc5187767cb2",
+     "type": "terminate"
+    },
+    "c5f6dc35-3b25-4fb5-bff2-42dd58549405": {
+     "canvasMetadata": {
+      "x": 0,
+      "y": 1120
+     },
+     "childNodes": [],
+     "messages": [
+      {
+       "body": "Placeholder body.",
+       "messageId": "a2b5b7d2-9a2f-4285-8333-5a646b6989c8",
+       "type": "text"
+      }
+     ],
+     "metadata": {
+      "async": false,
+      "name": "unavailable",
+      "stateModifications": [
+       {
+        "modification": "set",
+        "name": "pvtExit",
+        "type": "context",
+        "value": {
+         "type": "constant",
+         "value": "unavailable"
+        }
+       }
+      ]
+     },
+     "nodeId": "c5f6dc35-3b25-4fb5-bff2-42dd58549405",
+     "type": "escalate"
+    }
+   },
+   "untrained": true
+  }
+ },
+ "knowledgeBases": []
+}

@@ -1,0 +1,629 @@
+// Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved.
+// SPDX-License-Identifier: Apache-2.0
+
+package provider
+
+import (
+	"context"
+
+	"fmt"
+	"reflect"
+	"sort"
+	"strings"
+
+	"github.com/amazon-connect/terraform-provider-acxd/internal/client"
+	"github.com/hashicorp/terraform-plugin-framework/diag"
+	"github.com/hashicorp/terraform-plugin-framework/path"
+	"github.com/hashicorp/terraform-plugin-framework/resource"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/types"
+)
+
+// applicationResource manages an ACXD application: the top-level agent that
+// attaches flows and sets default flows.
+//
+// settings_json is passed through as an opaque JSON object so the PoC covers the
+// full settings surface (defaultFlows, languageCodes, guardrails, clusters, …)
+// without modeling every field yet — the launch version splits these into typed
+// attributes. defaultFlows KB references by name are resolved to ids on write.
+type applicationResource struct {
+	c *client.Client
+}
+
+func NewApplicationResource() resource.Resource { return &applicationResource{} }
+
+type applicationModel struct {
+	ID          types.String   `tfsdk:"id"`
+	WorkspaceID types.String   `tfsdk:"workspace_id"`
+	Name        types.String   `tfsdk:"name"`
+	Description types.String   `tfsdk:"description"`
+	FlowIDs     []types.String `tfsdk:"flow_ids"`
+
+	// Two front doors onto the same request field. `settings` is the typed form and
+	// the documented default; `settings_json` is the original blob, kept working and
+	// deprecated. Exactly
+	// one must be set — enforced in ValidateConfig, since ConflictsWith alone cannot
+	// express "at least one".
+	Settings     *applicationSettingsModel `tfsdk:"settings"`
+	SettingsJSON types.String              `tfsdk:"settings_json"`
+}
+
+func (r *applicationResource) Metadata(_ context.Context, req resource.MetadataRequest, resp *resource.MetadataResponse) {
+	resp.TypeName = req.ProviderTypeName + "_application"
+}
+
+func (r *applicationResource) Schema(_ context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
+	resp.Schema = schema.Schema{
+		MarkdownDescription: "An ACXD application (the agent). Attaches flows and sets default flows.",
+		Attributes: map[string]schema.Attribute{
+			"workspace_id": workspaceIDAttribute(),
+			"id": schema.StringAttribute{
+				Computed:            true,
+				MarkdownDescription: "Server-assigned application id (UUID).",
+			},
+			"name": schema.StringAttribute{Required: true, MarkdownDescription: "Application name."},
+			"description": schema.StringAttribute{
+				Optional: true,
+				// ASCII-only is a live finding, not a model constraint: the SDK rejects a
+				// non-ASCII description outright, and an em dash pasted from a design doc is
+				// the usual way to hit it.
+				MarkdownDescription: "Human description, max 200 characters. **ASCII only** — the service rejects non-ASCII here, so no em dashes, curly quotes or accents.",
+			},
+			"flow_ids": schema.ListAttribute{
+				Optional:            true,
+				ElementType:         types.StringType,
+				MarkdownDescription: "Flow ids attached to this application (e.g. `[acxd_flow.auth.id, …]`).",
+			},
+			"settings": applicationSettingsSchema(),
+			"settings_json": schema.StringAttribute{
+				// Optional (was Required) now that `settings` is the typed alternative.
+				// Widening Required -> Optional is safe for existing state: configs that
+				// set it keep working unchanged.
+				Optional:            true,
+				DeprecationMessage:  "Use the typed `settings` block instead. `settings_json` still works and will be removed in v1.0.",
+				MarkdownDescription: "**Deprecated** — use the typed `settings` block. Application settings as raw JSON (`languageCodes`, `defaultFlows`, `guardrails`, …); the server fills defaults for omitted keys. Refreshed on read for the keys you declare, so console edits show up in `terraform plan`.",
+				// Read hydrates this, and the SDK re-serializes settings with its own key
+				// ordering — without semantic comparison every refresh would leave a
+				// byte-only diff that no apply can settle.
+				PlanModifiers: []planmodifier.String{jsonSemanticEquality{}},
+			},
+		},
+	}
+}
+
+// settingsFrontDoorError implements the ConflictsWith/at-least-one rule for the
+// `settings` (typed) and `settings_json` (deprecated) pair. Returns nil when exactly one
+// is set.
+//
+// Shared by ValidateConfig (plan time, where the user can act on it) and settingsPayload
+// (apply time, so no future caller can bypass the rule). Hand-written for the same reason
+// as webhookFrontDoorError: the declarative ConflictsWith validator lives in
+// terraform-plugin-framework-validators, which this provider does not depend on.
+//
+// The "neither" branch matters because `settings_json` used to be Required and `settings`
+// is why it no longer is: without this, relaxing it would quietly allow an application
+// with no settings, which the SDK rejects (settings is @required).
+func settingsFrontDoorError(typedSet, jsonSet bool) error {
+	switch {
+	case typedSet && jsonSet:
+		return fmt.Errorf("`settings` and `settings_json` are two front doors onto the same field: set exactly one, not both (prefer the typed `settings` block)")
+	case !typedSet && !jsonSet:
+		return fmt.Errorf("one of `settings` or `settings_json` must be set: the SDK requires settings on every application")
+	}
+	return nil
+}
+
+// ValidateConfig surfaces the front-door rule at plan time instead of mid-apply.
+func (r *applicationResource) ValidateConfig(ctx context.Context, req resource.ValidateConfigRequest, resp *resource.ValidateConfigResponse) {
+	var m applicationModel
+	resp.Diagnostics.Append(req.Config.Get(ctx, &m)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+	// UNKNOWN COUNTS AS SET, and getting that wrong made the flagship example unusable.
+	// `settings_json` is routinely a jsonencode(...) that interpolates another resource's id —
+	// examples/full/main.tf puts `acxd_knowledge_base.kb.id` in `ACXD.Unknown.knowledgeBaseId`
+	// — and such a value is UNKNOWN during the plan that creates the knowledge base. Treating
+	// unknown as unset made this validator report "one of `settings` or `settings_json` must be
+	// set" for a config that plainly sets it, and ValidateResourceConfig runs on plan as well as
+	// validate, so `terraform plan` could not even be reached. An unknown string is a value the
+	// user wrote; only null or "" is an absence.
+	jsonSet := !m.SettingsJSON.IsNull() && (m.SettingsJSON.IsUnknown() || m.SettingsJSON.ValueString() != "")
+	if err := settingsFrontDoorError(m.Settings != nil, jsonSet); err != nil {
+		resp.Diagnostics.AddError("Invalid application settings", err.Error())
+	}
+	warnOnEmptyDefaultFlows(m.Settings, &resp.Diagnostics)
+}
+
+// warnOnEmptyDefaultFlows catches the one mistake in this schema that is otherwise UNDETECTABLE
+// and completely silent.
+//
+// `default_flows` is an object with named triggers (`welcome`, `fallback`, …) and the provider adds
+// the stage's wire prefix itself. Write the WIRE keys instead — `"ACXD.Welcome" = { ... }`, which is
+// what the raw `settings_json` form legitimately uses and what the console and Smithy model show —
+// and Terraform's type conversion drops them as extra object attributes. It does not warn. It does
+// not fail `terraform validate`. The provider never sees them: by the time Config.Get runs, the keys
+// are gone and every trigger is null. The service then accepts an application with no default flows,
+// nothing validates references (builds and deploys do not check), and the result is an agent that never greets anybody.
+//
+// That is exactly what happened to examples/lifecycle, which configured two default flows, sent
+// none, and still built and deployed clean. It was only caught by diffing a plan's rendered
+// `default_flows` against what the config appeared to say.
+//
+// Since the dropped keys are invisible here, the only available signature is the CONSEQUENCE: a
+// `default_flows` block that is present but has no trigger set. That is almost never deliberate —
+// an empty block accomplishes nothing — so warning on it costs a false positive that is itself
+// worth fixing.
+func warnOnEmptyDefaultFlows(s *applicationSettingsModel, diags *diag.Diagnostics) {
+	if s == nil || s.DefaultFlows == nil {
+		return
+	}
+	d := s.DefaultFlows
+	for _, set := range []bool{
+		d.Welcome != nil, d.Fallback != nil, d.Unknown != nil, d.Escalation != nil,
+		d.Frustration != nil, d.Help != nil, d.Repeat != nil, d.Resume != nil,
+	} {
+		if set {
+			return
+		}
+	}
+	diags.AddWarning(
+		"settings.default_flows is set but binds no flow",
+		"No trigger is configured, so the application will be created with NO default flows and "+
+			"will not respond to a conversation opening.\n\n"+
+			"The usual cause is using the WIRE key names. Terraform silently discards object "+
+			"attributes it does not recognise, so `\"ACXD.Welcome\" = { ... }` disappears without any "+
+			"error. Use the trigger names and let the provider add the prefix:\n\n"+
+			"    default_flows = {\n"+
+			"      welcome = { flow_id = acxd_flow.greet.flow_id }\n"+
+			"      unknown = { flow_id = acxd_flow.kb.flow_id, knowledge_base_id = acxd_knowledge_base.kb.id }\n"+
+			"    }\n\n"+
+			"Valid triggers: welcome, fallback, unknown, escalation, frustration, help, repeat, "+
+			"resume. The `ACXD.`/`NLX.` prefixes are correct only inside the raw `settings_json` "+
+			"form, which passes through verbatim.")
+}
+
+func (r *applicationResource) Configure(_ context.Context, req resource.ConfigureRequest, _ *resource.ConfigureResponse) {
+	if req.ProviderData == nil {
+		return
+	}
+	r.c = req.ProviderData.(*client.Client)
+}
+
+// body builds the request. stage matters because the typed `settings` form has to key
+// defaultFlows "ACXD.*" /prod but "NLX.*" on beta (see application_settings.go —
+// the service accepts an unknown key silently, so guessing wrong yields an application
+// whose default flows never bind).
+func (m *applicationModel) body() (map[string]any, error) {
+	settings, err := settingsPayload(m.Settings, m.SettingsJSON)
+	if err != nil {
+		return nil, err
+	}
+	flows := make([]any, 0, len(m.FlowIDs))
+	for _, f := range m.FlowIDs {
+		flows = append(flows, map[string]any{"flowId": f.ValueString()})
+	}
+	out := map[string]any{
+		"name":     m.Name.ValueString(),
+		"settings": settings,
+		"flows":    flows,
+	}
+	if m.Description.ValueString() != "" {
+		out["description"] = m.Description.ValueString()
+	}
+	return out, nil
+}
+
+func (r *applicationResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {
+	var m applicationModel
+	resp.Diagnostics.Append(req.Plan.Get(ctx, &m)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+	c := scopedClient(r.c, m.WorkspaceID)
+	body, err := m.body()
+	if err != nil {
+		resp.Diagnostics.AddError("Invalid application", err.Error())
+		return
+	}
+	res, err := c.Do(ctx, "POST", "/sdk/applications", body)
+	var id string
+	if err != nil {
+		// KNOWN SDK BUG (the service): POST /sdk/applications frequently
+		// CREATES the application but still returns HTTP 500 ("Failed to create
+		// application."). Verified: after a 500, the named app is present in the
+		// workspace (and naive retries pile up duplicate shells). So on a 5xx,
+		// reconcile by listing applications and adopting the one we just named
+		// rather than failing the apply. If no app with our name appears, it was
+		// a genuine failure — surface the original error.
+		if res != nil && res.Status >= 500 {
+			if adopted := r.findByName(ctx, c, m.Name.ValueString()); adopted != "" {
+				id = adopted
+			}
+		}
+		if id == "" {
+			resp.Diagnostics.AddError("Create application failed", err.Error())
+			return
+		}
+	} else {
+		id, _ = res.Body["applicationId"].(string)
+	}
+	if id == "" {
+		resp.Diagnostics.AddError("Create application failed", "response had no applicationId")
+		return
+	}
+	m.ID = types.StringValue(id)
+	m.WorkspaceID = resolveWorkspaceID(c, m.WorkspaceID)
+	resp.Diagnostics.Append(resp.State.Set(ctx, &m)...)
+}
+
+// summaryByID lists applications and returns the ApplicationSummary for this id — the
+// read path when GET-by-id is unusable (see the 400 note in Read). The tri-state
+// distinguishes "absent" from "couldn't tell", so Read never mistakes an API outage for
+// a deletion, and the carried failure lets Read say WHY it could not tell.
+//
+// It returns the whole summary rather than just the name so Read can refresh every
+// attribute the listing carries (name, description); ApplicationSummary omits `settings`
+// and `flows` by design, so those cannot be refreshed from here.
+//
+// Hand-rolled rather than listFindErr because the id lives under either `applicationId`
+// or `id` depending on the handler, and listFindErr matches one field.
+func (r *applicationResource) summaryByID(ctx context.Context, c *client.Client, id string) listResult {
+	res, err := c.Do(ctx, "GET", "/sdk/applications", nil)
+	if err != nil {
+		return listResult{found: existsUnknown, res: res, err: err}
+	}
+	if res == nil {
+		return listResult{found: existsUnknown,
+			err: fmt.Errorf("GET /sdk/applications returned neither a response nor an error")}
+	}
+	items, ok := res.Body["items"].([]any)
+	if !ok {
+		// Unexpected shape — inconclusive, not "absent". The status is part of the message
+		// because this branch is only reachable on a success status: a >=400 returned an
+		// error above, so what is left is a 204 or a 200 whose body was not JSON.
+		return listResult{found: existsUnknown, res: res,
+			err: fmt.Errorf("GET /sdk/applications → %d: response carried no \"items\" array", res.Status)}
+	}
+	for _, it := range items {
+		m, ok := it.(map[string]any)
+		if !ok {
+			continue
+		}
+		aid, _ := m["applicationId"].(string)
+		if aid == "" {
+			aid, _ = m["id"].(string)
+		}
+		if aid == id {
+			return listResult{found: existsYes, item: m} // present (even if the summary carries no name)
+		}
+	}
+	return listResult{found: existsNo}
+}
+
+// applySummary refreshes the attributes an ApplicationSummary carries.
+func (r *applicationResource) applySummary(m *applicationModel, summary map[string]any) {
+	if n, _ := summary["name"].(string); n != "" {
+		m.Name = types.StringValue(n)
+	}
+	m.Description = refreshOptionalString(m.Description, summary["description"])
+}
+
+// refreshFlowIDs refreshes flow_ids from the response's flows[], so a flow attached or
+// detached in the ACXD console becomes a visible diff.
+//
+// flow_ids is a positional list but the ATTACHMENT is a set — the SDK is free to return
+// flows in its own order, and mirroring that order would diff against the config's order
+// on an application nobody touched (the live app attaches 10 flows). So flows still
+// attached keep their existing positions and only genuinely new ones are appended;
+// detached flows drop out. Reordering alone is therefore correctly a no-op.
+func (r *applicationResource) refreshFlowIDs(m *applicationModel, body map[string]any) {
+	flows, ok := body["flows"].([]any)
+	if !ok {
+		// `flows` is @required on the Application shape, so an absent key means a malformed
+		// or summary response — not "zero flows attached". Zeroing state here would plan a
+		// destructive detach of every flow on the live agent.
+		return
+	}
+	server := make(map[string]bool, len(flows))
+	order := make([]string, 0, len(flows))
+	for _, f := range flows {
+		fm, ok := f.(map[string]any)
+		if !ok {
+			continue
+		}
+		fid, _ := fm["flowId"].(string)
+		if fid == "" || server[fid] {
+			continue
+		}
+		server[fid] = true
+		order = append(order, fid)
+	}
+	ids := make([]types.String, 0, len(order))
+	seen := make(map[string]bool, len(order))
+	for _, prior := range m.FlowIDs {
+		fid := prior.ValueString()
+		if !server[fid] || seen[fid] {
+			continue
+		}
+		seen[fid] = true
+		ids = append(ids, prior)
+	}
+	for _, fid := range order {
+		if seen[fid] {
+			continue
+		}
+		seen[fid] = true
+		ids = append(ids, types.StringValue(fid))
+	}
+	// flow_ids is Optional, so a config that omits it leaves it NULL. Keep null rather than
+	// writing an empty list, or an app with no flows would show `null -> []` on every plan.
+	if len(ids) == 0 && len(m.FlowIDs) == 0 {
+		return
+	}
+	m.FlowIDs = ids
+}
+
+// findByName lists applications and returns the id of the one matching name.
+// Used to recover from the SDK's 500-on-successful-create bug. If multiple apps
+// share the name (duplicate shells from prior 500-retries), returns the last one
+// listed; callers should purge duplicates out-of-band.
+func (r *applicationResource) findByName(ctx context.Context, c *client.Client, name string) string {
+	res, err := c.Do(ctx, "GET", "/sdk/applications", nil)
+	if err != nil || res == nil {
+		return ""
+	}
+	items, _ := res.Body["items"].([]any)
+	var id string
+	for _, it := range items {
+		m, ok := it.(map[string]any)
+		if !ok {
+			continue
+		}
+		if n, _ := m["name"].(string); n == name {
+			if aid, _ := m["applicationId"].(string); aid != "" {
+				id = aid
+			} else if aid, _ := m["id"].(string); aid != "" {
+				id = aid
+			}
+		}
+	}
+	return id
+}
+
+func (r *applicationResource) Read(ctx context.Context, req resource.ReadRequest, resp *resource.ReadResponse) {
+	var m applicationModel
+	resp.Diagnostics.Append(req.State.Get(ctx, &m)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+	c := scopedClient(r.c, m.WorkspaceID)
+	res, err := c.Do(ctx, "GET", "/sdk/applications/"+m.ID.ValueString(), nil)
+	if err != nil {
+		if res != nil && res.Status == 404 {
+			resp.State.RemoveResource(ctx)
+			return
+		}
+		// Taken first because it must not reach the fallback below: a rejected credential
+		// says nothing about the application, and degrading it to a warning leaves the plan
+		// reporting "No changes" for state nothing confirmed.
+		if isAuthDenial(res, err) {
+			authDenialError(&resp.Diagnostics, "application "+m.ID.ValueString(), err)
+			return
+		}
+		// KNOWN SDK BUG (the service): GET /sdk/applications/{applicationId}
+		// returns 400 ValidationException "name is not in the expected format." for
+		// EVERY application — the path-param validator checks the id against a *name*
+		// pattern and rejects the UUID that ListApplications itself returns. Verified
+		// against the healthy, deployed production app. Subresource routes
+		// (.../{id}/builds, .../{id}/deployments) work fine. Fall back to
+		// LIST-and-filter so read/import still works.
+		if res != nil && (res.Status == 400 || res.Status == 403) {
+			lr := r.summaryByID(ctx, c, m.ID.ValueString())
+			switch lr.found {
+			case existsYes:
+				// ApplicationSummary deliberately omits the large fields, so this path can
+				// only refresh name/description. settings_json and flow_ids are left as-is:
+				// "not readable here" is not "unchanged", but it is certainly not a reason
+				// to blank them. Reached only when the full GET fails; that GET answers 200 on
+				// the service today, so this is the degraded path, not the
+				// normal one.
+				r.applySummary(&m, lr.item)
+				m.WorkspaceID = resolveWorkspaceID(c, m.WorkspaceID)
+				resp.Diagnostics.Append(resp.State.Set(ctx, &m)...)
+			case existsNo:
+				resp.State.RemoveResource(ctx)
+			case existsUnknown:
+				// The LIST call ALSO failed, so we cannot tell whether the application
+				// still exists. PRESERVE STATE — never infer deletion from a failed
+				// check. Previously this returned "" for both a failed LIST and a
+				// genuine absence, so one 5xx blip would drop a live application from
+				// state and the next apply would try to re-create it down the
+				// CreateApplication path (which has its own 500-on-success history).
+				if lr.authDenied() {
+					authDenialError(&resp.Diagnostics, "application "+m.ID.ValueString(), lr.err)
+					return
+				}
+				degradedReadWarning(&resp.Diagnostics, "application "+m.ID.ValueString(), err, lr)
+				m.WorkspaceID = resolveWorkspaceID(c, m.WorkspaceID)
+				resp.Diagnostics.Append(resp.State.Set(ctx, &m)...)
+			}
+			return
+		}
+		resp.Diagnostics.AddError("Read application failed", err.Error())
+		return
+	}
+	// Full GetApplication: refresh everything we manage so an ACXD-console edit shows up
+	// as a diff. Previously only `name` was refreshed, which meant a flow attached or a
+	// defaultFlow repointed in the console was invisible to `terraform plan` forever.
+	r.applySummary(&m, res.Body)
+	applyReadSettings(&m, res.Body["settings"])
+	warnOnTypedSettingsDrift(&m, res.Body["settings"], &resp.Diagnostics)
+	r.refreshFlowIDs(&m, res.Body)
+	m.WorkspaceID = resolveWorkspaceID(c, m.WorkspaceID)
+	resp.Diagnostics.Append(resp.State.Set(ctx, &m)...)
+}
+
+func (r *applicationResource) Update(ctx context.Context, req resource.UpdateRequest, resp *resource.UpdateResponse) {
+	var m applicationModel
+	resp.Diagnostics.Append(req.Plan.Get(ctx, &m)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+	c := scopedClient(r.c, m.WorkspaceID)
+	body, err := m.body()
+	if err != nil {
+		resp.Diagnostics.AddError("Invalid application", err.Error())
+		return
+	}
+	// `id` is Computed, so the PLAN value is unknown/empty on update — using it built
+	// the path "/sdk/applications/" (no id) → 403 "Missing Authentication Token"
+	// (unmatched route). The server-assigned id lives in STATE. Same bug class as
+	// knowledge_base.Update.
+	var prior applicationModel
+	resp.Diagnostics.Append(req.State.Get(ctx, &prior)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+	id := prior.ID.ValueString()
+	if id == "" {
+		id = m.ID.ValueString()
+	}
+	if id == "" {
+		resp.Diagnostics.AddError("Update application failed", "no application id in state; cannot PATCH")
+		return
+	}
+	if _, err := c.Do(ctx, "PATCH", "/sdk/applications/"+id, body); err != nil {
+		resp.Diagnostics.AddError("Update application failed", err.Error())
+		return
+	}
+	m.ID = types.StringValue(id)
+	m.WorkspaceID = resolveWorkspaceID(c, m.WorkspaceID)
+	resp.Diagnostics.Append(resp.State.Set(ctx, &m)...)
+}
+
+func (r *applicationResource) Delete(ctx context.Context, req resource.DeleteRequest, resp *resource.DeleteResponse) {
+	var m applicationModel
+	resp.Diagnostics.Append(req.State.Get(ctx, &m)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+	c := scopedClient(r.c, m.WorkspaceID)
+	if res, err := c.Do(ctx, "DELETE", "/sdk/applications/"+m.ID.ValueString(), nil); err != nil {
+		if res == nil || res.Status != 404 {
+			resp.Diagnostics.AddError("Delete application failed", err.Error())
+		}
+	}
+}
+
+func (r *applicationResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
+	resource.ImportStatePassthroughID(ctx, path.Root("id"), req, resp)
+}
+
+// applyReadSettings decides which of the two settings representations a Read may touch.
+// Extracted so the decision is unit-testable: getting it wrong produces a permanent diff that
+// cascades into replacing the build and deployment (see the test of the same name).
+func applyReadSettings(m *applicationModel, serverSettings any) {
+	switch {
+	case m.Settings != nil:
+		// The config uses the TYPED `settings` block, so the deprecated `settings_json`
+		// mirror must be left alone. Populating it here (which the import branch below
+		// used to do, since settings_json is null in this case) invented a value the
+		// config never declared: the next plan then wanted to REMOVE settings_json, which
+		// made `id` "known after apply" and cascaded into replacing the build and the
+		// deployment. Caught by the destroy/recreate lifecycle test — the live import
+		// config uses settings_json, so it never exercised this path.
+		//
+		// The typed block itself stays config-authoritative in steady state, for the same
+		// reason `nodes_json` does: the service materializes every ApplicationSettings
+		// default it has, so adopting the response would add values the config cannot
+		// produce. Consequence, recorded rather than hidden: a console edit to settings is
+		// not currently detected when the typed form is used.
+	case m.SettingsJSON.IsNull() || m.SettingsJSON.ValueString() == "":
+		// EXCEPTION — import: neither form is in state, so take the server's settings.
+		//
+		// FILLS THE TYPED BLOCK, NOT THE DEPRECATED JSON MIRROR, and the difference is not cosmetic.
+		// This branch used to set `settings_json`, so `terraform import` produced state in the form the
+		// documentation tells you not to use — and a config using the typed block then swapped one for
+		// the other on its first plan, which makes `id` "known after apply" and CASCADES INTO REPLACING
+		// THE BUILD AND THE DEPLOYMENT. Importing a live agent would have redeployed it. That cascade is
+		// the same one the comment above this switch describes; the import branch was walking straight
+		// into it.
+		//
+		// Found by adding an import step to TestAccApplication_typedSettingsConverges.
+		//
+		// WHAT THIS STILL CANNOT DO, so nobody mistakes it for exact: the service materialises every
+		// ApplicationSettings default it has, so an imported application carries settings its config
+		// never declared. That is unavoidable — a faithful snapshot and "exactly what a minimal config
+		// would produce" are different things, and only the service knows the former. The import
+		// acceptance test therefore ignores `settings` and the docs say to expect a first-plan diff.
+		if raw, ok := serverSettings.(map[string]any); ok {
+			if sm := settingsFromAPI(raw); sm != nil {
+				m.Settings = sm
+			}
+		}
+	default:
+		// Steady state: refresh only the keys the config declares. The server materializes
+		// every ApplicationSettings default it has (autoCorrection, childDirected, the
+		// remaining thresholds, …), so adopting the response wholesale would add keys the
+		// config cannot produce and leave an un-appliable diff on an untouched app. See
+		// refreshDeclaredJSON.
+		m.SettingsJSON = refreshDeclaredJSON(m.SettingsJSON, serverSettings)
+	}
+}
+
+// warnOnTypedSettingsDrift reports out-of-band changes to `settings` when the TYPED form is used.
+//
+// The typed block is config-authoritative in steady state — Read does not copy server values into
+// it, because the service materialises every ApplicationSettings default and adopting those would
+// add values the config cannot produce, which is a permanent diff no apply can settle. That is the
+// same call `nodes_json` makes. The cost is that a console edit to settings would otherwise be
+// completely silent.
+//
+// So instead of mirroring values, this compares like with like: build exactly the payload the write
+// path would send, project the server's settings onto only those keys, and compare. Keys we never
+// send are excluded by the projection, so an in-sync application stays quiet. A difference means
+// somebody changed settings outside Terraform, and the user is told which keys.
+//
+// A warning rather than a diff, deliberately: turning this into a diff would require writing server
+// values into the typed struct, which is precisely how the settings_json convergence bug happened.
+// Detection without adoption is the safe half, and silence was the actual defect.
+func warnOnTypedSettingsDrift(m *applicationModel, serverSettings any, diags *diag.Diagnostics) {
+	if m.Settings == nil {
+		return // JSON form refreshes itself through refreshDeclaredJSON
+	}
+	server, ok := serverSettings.(map[string]any)
+	if !ok || len(server) == 0 {
+		return
+	}
+	want, err := settingsPayload(m.Settings, types.StringNull())
+	if err != nil {
+		return // an invalid config is ValidateConfig's problem, not a drift warning
+	}
+	declared, ok := want.(map[string]any)
+	if !ok || len(declared) == 0 {
+		return
+	}
+	projected, ok := projectJSON(declared, server).(map[string]any)
+	if !ok {
+		return
+	}
+	if reflect.DeepEqual(declared, projected) {
+		return
+	}
+	drifted := make([]string, 0, len(declared))
+	for k, v := range declared {
+		if !reflect.DeepEqual(v, projected[k]) {
+			drifted = append(drifted, k)
+		}
+	}
+	sort.Strings(drifted)
+	diags.AddWarning(
+		"Application settings changed outside Terraform",
+		fmt.Sprintf("The service reports different values for: %s.\n\n"+
+			"The typed `settings` block is config-authoritative, so this does NOT appear as a plan "+
+			"diff and the next apply will overwrite the out-of-band change. Re-apply to restore the "+
+			"configured values, or update the configuration to match. (Using `settings_json` instead "+
+			"would surface this as a normal diff.)", strings.Join(drifted, ", ")))
+}

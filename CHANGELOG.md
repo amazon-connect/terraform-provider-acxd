@@ -1,0 +1,159 @@
+# Changelog
+
+All notable changes to this project are documented in this file.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project
+adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+Because this provider manages live conversational agents, note the versioning promise in
+[CONTRIBUTING.md](CONTRIBUTING.md): **attribute names and types are part of the public interface.**
+Renaming or retyping an attribute breaks existing state and is a major-version change.
+
+## [Unreleased]
+
+## [1.0.0] - 2026-11-29
+
+Initial public release: an infrastructure-as-code option for Amazon Connect ACXD (Agentic CX
+Designer).
+
+### Security
+
+- Write-only arguments keep the secrets you supply out of Terraform state (Terraform 1.11 or later):
+  `acxd_secret.value_wo` and, for webhook headers in the typed `webhook` block, `value_wo`. Terraform
+  never stores them in plan or state; bump the matching `value_wo_version` to send a new value. The
+  existing `value` attributes remain for older Terraform versions; set exactly one of the pair.
+- The API client sets TLS 1.2 as its minimum explicitly, rather than relying on Go's default, so a
+  server offering only TLS 1.0 or 1.1 is refused.
+- The provider no longer derives an endpoint for a China or isolated-partition region, whose
+  endpoints do not end in `.amazonaws.com`; set `endpoint` explicitly there. Commercial and GovCloud
+  regions are unchanged. Found by the CSE security scan.
+- The API client never follows HTTP redirects. Go copies custom headers such as `x-api-key` to a
+  redirect target, even on another host, so a 3xx from a misconfigured `endpoint` or a proxy would
+  have sent the API token there. A redirect is now an error naming the target.
+
+### Fixed
+
+- `acxd_flow` and `acxd_slot_type`: a create that gets `429 Too Many Requests`, or
+  `409 ConflictException` with the message "The item was modified concurrently; please retry.", is now
+  retried with the existing attempt and backoff limits, waiting at least as long as a `Retry-After`
+  header asks. Creating 20 or more flows and slot types at once returned both, and the id read as
+  absent afterwards, so the failed create left nothing behind. Any other `409` on a slot type is still
+  reported at once.
+- `acxd_flow`: a `409` on create is no longer reported as `Flow "<id>" already exists` with import
+  advice before the provider knows a flow holds the id. The provider now reads the `flow_id` after a
+  `409`: it retries the create if no flow holds the id, reports `already exists` only if one does, and
+  stops with an error if the read fails. It still never deletes a flow after a `409`. Import is
+  suggested for a flow that appeared during the create only when every node it holds is one the
+  configuration sends.
+- `acxd_flow`: a retried create no longer says an earlier attempt deleted a partial flow when no
+  attempt sent a delete, nor that the provider sent no delete when an earlier attempt did.
+- `acxd_flow`: a failed create no longer deletes a flow that already holds its `flow_id`. The
+  cleanup meant for the partial flow a failed create can leave behind ran after every failure, a
+  `409` included, so a replacement under `create_before_destroy` deleted the flow it was replacing,
+  and a configuration declaring a `flow_id` another configuration manages deleted that flow. The
+  provider now checks the id before each create, refuses with `Flow "<id>" already exists` when it is
+  taken, and deletes only after a validation error, a server error or a dropped connection on a
+  create whose id it had just found free, and then only a flow holding nodes that create sent and no
+  others. Found by live tests and the CSE security scan.
+- `acxd_flow`: a replacement no longer silently re-creates a flow without its AI description and
+  with its main language only. A plan that would do that, or would reset `untrained`,
+  `main_language_code` or a slot's `sensitive` that the configuration does not set, now fails and
+  prints the lines to add. Found by live tests. The check cannot see a replacement Terraform forces
+  with no change to the flow: under `terraform apply -replace`, a `replace_triggered_by` trigger or a
+  taint the plan shows each reset instead, so declare `ai_description` and `language_codes` on any
+  flow that uses `replace_triggered_by`.
+- `acxd_flow`: changing `main_language_code` keeps the flow's other languages; it used to reset
+  `languageCodes` to the new language alone.
+- `acxd_flow`: an in-place update no longer writes `untrained = true` and
+  `main_language_code = "en-US"` into state for a flow whose configuration omits them, and no longer
+  replaces a flow whose `slot_types` entry omits `sensitive`.
+- `acxd_knowledge_base_publication`: a publication without `version` no longer republishes on every
+  apply. The service assigns a label (`v.1.0`) when none is sent, and the next plan wanted to replace
+  the publication to clear it; `version` is now Optional and Computed. Found by the live acceptance run.
+- `acxd_data_request`: importing a data request whose webhook the typed `webhook` block cannot
+  represent (flow-module, MCP, `provider`) now fills `webhook_json` verbatim. It used to fill the
+  typed block and drop that configuration, so the next apply overwrote the webhook without it.
+- `acxd_application_deployment`: a deployment that ends in status `failed` now fails the apply. It
+  was written to state as `failed` while the apply reported success. Found by the CSE security scan.
+- `acxd_live_sync_script_build`: a build that ends in any status other than `BUILT` (for example
+  `FAILED`, or still `PENDING` when the create timeout runs out) now fails the apply instead of
+  reporting success. Found by the CSE security scan.
+- `acxd_application_deployment`: creating or updating a deployment no longer fails with "Provider
+  returned invalid result object after apply": `deployment_alias` is now settled from the deployment
+  record after every write.
+
+### Removed
+
+- `acxd_application.settings.lifecycle_hooks`: the ACXD SDK model removed lifecycle hooks on
+  2026-10-14, so the attribute would have been sent and silently ignored. Existing state that has it
+  loads without error.
+
+### Changed
+
+- `acxd_flow`: a plan that replaces a flow (a change to `nodes_json`, `slot_types`, `flow_id` or
+  `workspace_id`) fails when the new flow would differ from the current one in a value the
+  configuration does not set: an AI description, languages beyond the main one, `untrained = false`,
+  a `main_language_code` other than `en-US`, or a slot's `sensitive = true`. Declare the values to
+  carry them over. Flows created by this provider with its defaults are unaffected. A replacement
+  forced by `terraform apply -replace`, `replace_triggered_by` or a taint bypasses this check.
+- `acxd_flow`: `ai_description = ""` on a flow that has an AI description fails at plan time,
+  because the ACXD API cannot clear one in place.
+- `acxd_flow` sends a `GET` for its `flow_id` before each create, and `create_before_destroy` fails
+  safely with `Flow "<id>" already exists` unless the replacement also changes `flow_id` or
+  `workspace_id`. That includes a flow that inherits `create_before_destroy` from a resource that
+  depends on it, such as an `acxd_application` that lists the flow and sets it.
+- `acxd_flow`: the plan for a new flow shows `untrained`, `main_language_code`, `language_codes`,
+  `ai_description` and each slot's `sensitive` as values instead of "known after apply".
+- `acxd_data_request.webhook_json` is no longer deprecated: it is the supported way to configure
+  flow-module data requests (generally available 2026-10-27) and MCP webhooks, which the typed
+  `webhook` block does not model. Prefer the typed block for `external` and `inline-static`.
+- `acxd_knowledge_base.type` documents the new `connectKnowledgeBase` type.
+
+### Added
+
+- **21 resource types**: `acxd_workspace`, `acxd_application`, `acxd_application_build`,
+  `acxd_application_deployment`, `acxd_flow`, `acxd_data_request`, `acxd_slot_type`,
+  `acxd_context_variable`, `acxd_knowledge_base`, `acxd_knowledge_base_article`,
+  `acxd_knowledge_base_document`, `acxd_knowledge_base_publication`, `acxd_guardrail`,
+  `acxd_modality`, `acxd_secret`, `acxd_analytics_tag`, `acxd_role`, `acxd_programmatic_user`,
+  `acxd_live_sync_script`, `acxd_live_sync_script_build` and `acxd_live_sync_script_deployment`.
+  Every one is importable, so an agent built in the console can be brought under Terraform.
+- **21 data sources**, including `acxd_application_build_diff` (what a candidate build changes before
+  you promote it) and `acxd_application_preflight` (whether every reference in an application's flows
+  resolves, readable on every plan from a `check` block).
+- **Per-resource `workspace_id`**, so one configuration can manage several workspaces — including a
+  workspace created in the same apply — without provider aliases.
+- **Plan-time flow validation** on `acxd_flow` and a **cross-resource pre-flight** on
+  `acxd_application_build`, which refuse a build whose references resolve to nothing.
+- **Polling to a terminal state** for builds, deployments and knowledge bases, with `timeouts` blocks.
+- **Typed blocks** for application settings and data request webhooks; the earlier JSON-string
+  attributes `settings_json` and `fields_json` remain as deprecated alternatives, and `webhook_json`
+  stays supported for the webhook shapes the typed block does not model.
+- `acxd_data_request`: typed `webhook.flow_module` (`module_id`, `alias`, `version`,
+  `mock_response`) and `webhook.flow_module_environments` (`production`/`development`, each with
+  `module_id`, `alias`, `version`), following the SDK model's FlowModuleConfig and
+  FlowModuleEnvironments. A flow-module webhook configured through `webhook_json`
+  sends the same request body, so moving to the typed block is a no-op on the wire. Importing a
+  flow-module data request still fills `webhook_json`.
+- Plan-time checks for flow-module webhooks, through either front door: `alias` and `version`
+  together on a `flow_module_environments` entry, `version` below 1, `module_id` outside 1 to 256
+  characters, `mock_response` that does not parse as JSON, and a flow-module webhook naming no
+  module are errors, since the service rejects each of them. `alias` and `version` together on
+  `flow_module` itself only warns: the service accepts it there.
+- `acxd_application_build`'s pre-flight, and `data.acxd_application_preflight`, now check
+  Generative Journey tools: a `dataRequest` tool invoking a data request that does not exist blocks
+  the build. A `knowledgeBase` tool naming a knowledge base by name or by an id not in the workspace,
+  and a `flow` tool naming a flow not attached to the application, warn.
+- `acxd_flow` warns at plan time when a Generative Journey tool's `timeoutMs` is outside 1 to 30000,
+  the SDK model's range.
+- `acxd_flow.ai_description` and `acxd_flow.language_codes`. The service accepts both on create and
+  on update, and the resource had no argument for either. Both are refreshed on read and filled in by
+  `terraform import`; omitted, each keeps the flow's current value. The order of `language_codes` is
+  not significant: the same codes in another order plan no change, so an import whose configuration
+  lists them in another order than the service still has an empty first plan.
+- `acxd_context_attribute` as a deprecated alias for `acxd_context_variable`.
+- Examples: a minimal agent (`examples/`), a complete 41-resource agent (`examples/full/`) and one
+  agent across four environments from a single configuration (`examples/environments/`).
+- `scripts/install.sh`, which builds a release from its tagged source after verifying the source
+  against the Go checksum database and the dependencies against the release's `go.sum`. Builds are
+  reproducible. No prebuilt binaries are published.

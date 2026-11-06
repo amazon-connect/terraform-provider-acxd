@@ -1,0 +1,573 @@
+// Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved.
+// SPDX-License-Identifier: Apache-2.0
+
+package provider
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+
+	"github.com/amazon-connect/terraform-provider-acxd/internal/client"
+	"github.com/hashicorp/terraform-plugin-framework/path"
+	"github.com/hashicorp/terraform-plugin-framework/resource"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
+	"github.com/hashicorp/terraform-plugin-framework/types"
+)
+
+// guardrailResource manages a guardrail — detection + enforcement rules applied to model
+// input or output, referenced by name from application.settings.guardrails.
+//
+// Hand-modeled from the Smithy model (guardrails.smithy) rather than from observed traffic. CRUD is
+// exercised live: TestAccTypedGuardrail creates one and
+// re-plans it empty. No import step, so the read path is less covered than the write path.
+// The example-insurance agent uses no guardrails, so nothing exercises one at conversation
+// time — enforcement behaviour is unverified, only the resource lifecycle.
+//
+// Typed except for one field, deliberately: Enforcement.behavior is a Smithy UNION
+// (modifyBehavior | routeBehavior | …, exactly one variant depending on the action).
+// Terraform has no union type; flattening every variant into sibling optional attributes
+// would make the schema large and let a user set two variants at once. So `behavior_json`
+// stays JSON — the same call the evaluation resource made for SamplingConfig, and the same
+// principle as the typed-schema convention: type contracts, keep documents as documents.
+type guardrailResource struct{ c *client.Client }
+
+func NewGuardrailResource() resource.Resource { return &guardrailResource{} }
+
+var (
+	guardrailTriggers  = []string{"input", "output"}
+	detectionMethods   = []string{"regex", "keyword", "llmJudge"}
+	enforcementActions = []string{"mask", "modify", "route", "flag"}
+)
+
+type guardrailModel struct {
+	ID              types.String         `tfsdk:"id"`
+	WorkspaceID     types.String         `tfsdk:"workspace_id"`
+	Name            types.String         `tfsdk:"name"`
+	Trigger         types.String         `tfsdk:"trigger"`
+	Description     types.String         `tfsdk:"description"`
+	Active          types.Bool           `tfsdk:"active"`
+	IntegrationType types.String         `tfsdk:"integration_type"`
+	Rules           []guardrailRuleModel `tfsdk:"rules"`
+}
+
+type guardrailRuleModel struct {
+	ID          types.String          `tfsdk:"id"`
+	Name        types.String          `tfsdk:"name"`
+	Description types.String          `tfsdk:"description"`
+	Active      types.Bool            `tfsdk:"active"`
+	Detection   *guardrailDetection   `tfsdk:"detection"`
+	Enforcement *guardrailEnforcement `tfsdk:"enforcement"`
+}
+
+type guardrailDetection struct {
+	Method    types.String   `tfsdk:"method"`
+	Pattern   types.String   `tfsdk:"pattern"`
+	Keywords  []types.String `tfsdk:"keywords"`
+	Prompt    types.String   `tfsdk:"prompt"`
+	Threshold types.Float64  `tfsdk:"threshold"`
+}
+
+type guardrailEnforcement struct {
+	Action       types.String   `tfsdk:"action"`
+	Tags         []types.String `tfsdk:"tags"`
+	BehaviorJSON types.String   `tfsdk:"behavior_json"`
+}
+
+func (r *guardrailResource) Metadata(_ context.Context, req resource.MetadataRequest, resp *resource.MetadataResponse) {
+	resp.TypeName = req.ProviderTypeName + "_guardrail"
+}
+
+func (r *guardrailResource) Schema(_ context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
+	resp.Schema = schema.Schema{
+		MarkdownDescription: "A guardrail: detection + enforcement rules applied to model input or output. " +
+			"Referenced by **name** from `acxd_application.settings.guardrails`.",
+		Attributes: map[string]schema.Attribute{
+			"workspace_id": workspaceIDAttribute(),
+			"id": schema.StringAttribute{
+				Computed:            true,
+				MarkdownDescription: "Server-assigned guardrail id (falls back to `name`).",
+				PlanModifiers:       []planmodifier.String{stringplanmodifier.UseStateForUnknown()},
+			},
+			"name": schema.StringAttribute{
+				Required:            true,
+				MarkdownDescription: "Guardrail name — this is what `application.settings.guardrails` references.",
+			},
+			"trigger": schema.StringAttribute{
+				Required:            true,
+				MarkdownDescription: "When it runs: `input` (user turn) or `output` (model turn).",
+				Validators:          []validator.String{stringOneOf(guardrailTriggers...)},
+			},
+			"description": schema.StringAttribute{
+				Optional:            true,
+				MarkdownDescription: "Human description of what the guardrail protects against, max 100 characters.",
+			},
+			"active": schema.BoolAttribute{
+				Optional:            true,
+				MarkdownDescription: "Whether the guardrail is enforced. Set false to stage a rule without applying it.",
+			},
+			"integration_type": schema.StringAttribute{
+				Optional:            true,
+				MarkdownDescription: "Integration backing an `llmJudge` detection, when not the managed ACXD one.",
+			},
+			"rules": schema.ListNestedAttribute{
+				Required:            true,
+				MarkdownDescription: "One or more rules. Evaluated in order.",
+				NestedObject: schema.NestedAttributeObject{
+					Attributes: map[string]schema.Attribute{
+						"id": schema.StringAttribute{
+							Optional: true,
+							Computed: true,
+							// Pinning a rule id keeps it stable across recreates, the same
+							// reasoning as slot_type value_id.
+							MarkdownDescription: "Rule id (UUID). Server-assigned when omitted; pin it to keep references stable.",
+						},
+						"name": schema.StringAttribute{
+							Required:            true,
+							MarkdownDescription: "Rule name, max 100 characters.",
+							Validators:          []validator.String{stringMaxLen(100)},
+						},
+						"description": schema.StringAttribute{
+							Optional:            true,
+							MarkdownDescription: "Human description of this rule, max 100 characters.",
+							Validators:          []validator.String{stringMaxLen(100)},
+						},
+						// Omitted from the request body when unset, so the service's own default
+						// stands — hence no framework Default here.
+						"active": schema.BoolAttribute{
+							Optional:            true,
+							MarkdownDescription: "Whether this individual rule is evaluated. Set false to keep a rule in the guardrail without enforcing it; omitted entirely from the request when unset.",
+						},
+						"detection": schema.SingleNestedAttribute{
+							Required:            true,
+							MarkdownDescription: "How the rule detects a match.",
+							Attributes: map[string]schema.Attribute{
+								"method": schema.StringAttribute{
+									Required:            true,
+									MarkdownDescription: "`regex`, `keyword` or `llmJudge`.",
+									Validators:          []validator.String{stringOneOf(detectionMethods...)},
+								},
+								"pattern": schema.StringAttribute{
+									Optional:            true,
+									MarkdownDescription: "Regex, for `method = \"regex\"`. Max 200 characters.",
+									Validators:          []validator.String{stringMaxLen(200)},
+								},
+								"keywords": schema.ListAttribute{
+									Optional:            true,
+									ElementType:         types.StringType,
+									MarkdownDescription: "Keyword list, for `method = \"keyword\"` (max 200 entries).",
+								},
+								"prompt": schema.StringAttribute{
+									Optional:            true,
+									MarkdownDescription: "Judge prompt, for `method = \"llmJudge\"`. Max 4000 characters.",
+									Validators:          []validator.String{stringMaxLen(4000)},
+								},
+								"threshold": schema.Float64Attribute{
+									Optional:            true,
+									MarkdownDescription: "Confidence threshold for `llmJudge`.",
+								},
+							},
+						},
+						"enforcement": schema.SingleNestedAttribute{
+							Required:            true,
+							MarkdownDescription: "What happens on a match.",
+							Attributes: map[string]schema.Attribute{
+								"action": schema.StringAttribute{
+									Required:            true,
+									MarkdownDescription: "`mask`, `modify`, `route` or `flag`.",
+									Validators:          []validator.String{stringOneOf(enforcementActions...)},
+								},
+								"tags": schema.ListAttribute{
+									Optional:            true,
+									ElementType:         types.StringType,
+									MarkdownDescription: "Analytics tags applied when the rule fires.",
+								},
+								"behavior_json": schema.StringAttribute{
+									Optional: true,
+									// Smithy union: exactly one variant, chosen by `action`.
+									// Terraform has no union type — see the type comment.
+									MarkdownDescription: "Action-specific behavior as JSON (the SDK models this as a union, " +
+										"one variant per `action` — e.g. `jsonencode({ modifyBehavior = { message = \"…\" } })`). " +
+										"JSON because Terraform cannot express a union.",
+									PlanModifiers: []planmodifier.String{jsonSemanticEquality{}},
+								},
+							},
+						},
+					},
+				},
+			},
+		},
+	}
+}
+
+func (r *guardrailResource) Configure(_ context.Context, req resource.ConfigureRequest, _ *resource.ConfigureResponse) {
+	if req.ProviderData == nil {
+		return
+	}
+	r.c = req.ProviderData.(*client.Client)
+}
+
+// ValidateConfig enforces the detection method's required companion field. The service
+// would otherwise accept the rule and simply never match, which is the worst outcome: a
+// guardrail that looks configured and silently protects nothing.
+func (r *guardrailResource) ValidateConfig(ctx context.Context, req resource.ValidateConfigRequest, resp *resource.ValidateConfigResponse) {
+	var m guardrailModel
+	resp.Diagnostics.Append(req.Config.Get(ctx, &m)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+	for i, rule := range m.Rules {
+		if rule.Detection == nil {
+			continue
+		}
+		p := path.Root("rules").AtListIndex(i).AtName("detection")
+		switch rule.Detection.Method.ValueString() {
+		case "regex":
+			if rule.Detection.Pattern.IsNull() || rule.Detection.Pattern.ValueString() == "" {
+				resp.Diagnostics.AddAttributeError(p.AtName("pattern"), "pattern is required for method = \"regex\"",
+					"A regex detection with no pattern never matches, so the guardrail would silently protect nothing.")
+			}
+		case "keyword":
+			if len(rule.Detection.Keywords) == 0 {
+				resp.Diagnostics.AddAttributeError(p.AtName("keywords"), "keywords are required for method = \"keyword\"",
+					"A keyword detection with no keywords never matches, so the guardrail would silently protect nothing.")
+			}
+		case "llmJudge":
+			if rule.Detection.Prompt.IsNull() || rule.Detection.Prompt.ValueString() == "" {
+				resp.Diagnostics.AddAttributeError(p.AtName("prompt"), "prompt is required for method = \"llmJudge\"",
+					"An LLM-judge detection needs a prompt describing what to look for.")
+			}
+		}
+	}
+}
+
+func (m *guardrailModel) body() (map[string]any, error) {
+	rules := make([]any, 0, len(m.Rules))
+	for _, rule := range m.Rules {
+		out := map[string]any{"name": rule.Name.ValueString()}
+		if !rule.ID.IsNull() && !rule.ID.IsUnknown() && rule.ID.ValueString() != "" {
+			out["id"] = rule.ID.ValueString()
+		}
+		if rule.Description.ValueString() != "" {
+			out["description"] = rule.Description.ValueString()
+		}
+		if !rule.Active.IsNull() && !rule.Active.IsUnknown() {
+			out["active"] = rule.Active.ValueBool()
+		}
+		if d := rule.Detection; d != nil {
+			det := map[string]any{"method": d.Method.ValueString()}
+			if d.Pattern.ValueString() != "" {
+				det["pattern"] = d.Pattern.ValueString()
+			}
+			if kw := tfStrings(d.Keywords); kw != nil {
+				det["keywords"] = kw
+			}
+			if d.Prompt.ValueString() != "" {
+				det["prompt"] = d.Prompt.ValueString()
+			}
+			if !d.Threshold.IsNull() && !d.Threshold.IsUnknown() {
+				det["threshold"] = d.Threshold.ValueFloat64()
+			}
+			out["detection"] = det
+		}
+		if e := rule.Enforcement; e != nil {
+			enf := map[string]any{"action": e.Action.ValueString()}
+			if tags := tfStrings(e.Tags); tags != nil {
+				enf["tags"] = tags
+			}
+			if !e.BehaviorJSON.IsNull() && e.BehaviorJSON.ValueString() != "" {
+				var b any
+				if err := json.Unmarshal([]byte(e.BehaviorJSON.ValueString()), &b); err != nil {
+					return nil, fmt.Errorf("rule %q: behavior_json is not valid JSON: %w", rule.Name.ValueString(), err)
+				}
+				enf["behavior"] = b
+			}
+			out["enforcement"] = enf
+		}
+		rules = append(rules, out)
+	}
+	body := map[string]any{
+		"name":    m.Name.ValueString(),
+		"trigger": m.Trigger.ValueString(),
+		"rules":   rules,
+	}
+	if m.Description.ValueString() != "" {
+		body["description"] = m.Description.ValueString()
+	}
+	if !m.Active.IsNull() && !m.Active.IsUnknown() {
+		body["active"] = m.Active.ValueBool()
+	}
+	if m.IntegrationType.ValueString() != "" {
+		body["integrationType"] = m.IntegrationType.ValueString()
+	}
+	return body, nil
+}
+
+func (r *guardrailResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {
+	var m guardrailModel
+	resp.Diagnostics.Append(req.Plan.Get(ctx, &m)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+	c := scopedClient(r.c, m.WorkspaceID)
+	body, err := m.body()
+	if err != nil {
+		resp.Diagnostics.AddError("Invalid guardrail", err.Error())
+		return
+	}
+	res, err := c.Do(ctx, "POST", "/sdk/guardrails", body)
+	if err != nil {
+		resp.Diagnostics.AddError("Create guardrail failed", err.Error())
+		return
+	}
+	id := firstString(res.Body, "guardrailId", "id", "name")
+	if id == "" {
+		id = m.Name.ValueString()
+	}
+	m.ID = types.StringValue(id)
+	r.resolveRuleIDs(&m, res.Body)
+	m.WorkspaceID = resolveWorkspaceID(c, m.WorkspaceID)
+	resp.Diagnostics.Append(resp.State.Set(ctx, &m)...)
+}
+
+// resolveRuleIDs fills each rule's Computed `id` from the response, matching BY NAME rather
+// than by index — the service may return rules in its own order, and a positional match
+// would then assign one rule's id to another.
+func (r *guardrailResource) resolveRuleIDs(m *guardrailModel, body map[string]any) {
+	byName := map[string]string{}
+	if raw, ok := body["rules"].([]any); ok {
+		for _, it := range raw {
+			if rm, ok := it.(map[string]any); ok {
+				n, _ := rm["name"].(string)
+				id, _ := rm["id"].(string)
+				if n != "" && id != "" {
+					byName[n] = id
+				}
+			}
+		}
+	}
+	for i := range m.Rules {
+		if !m.Rules[i].ID.IsNull() && !m.Rules[i].ID.IsUnknown() && m.Rules[i].ID.ValueString() != "" {
+			continue // user pinned it
+		}
+		if id, ok := byName[m.Rules[i].Name.ValueString()]; ok {
+			m.Rules[i].ID = types.StringValue(id)
+		} else {
+			// Computed attributes must never stay unknown after apply.
+			m.Rules[i].ID = types.StringValue("")
+		}
+	}
+}
+
+func (r *guardrailResource) Read(ctx context.Context, req resource.ReadRequest, resp *resource.ReadResponse) {
+	var m guardrailModel
+	resp.Diagnostics.Append(req.State.Get(ctx, &m)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+	c := scopedClient(r.c, m.WorkspaceID)
+	res, err := c.Do(ctx, "GET", "/sdk/guardrails/"+m.ID.ValueString(), nil)
+	if err != nil {
+		if res != nil && res.Status == 404 {
+			resp.State.RemoveResource(ctx)
+			return
+		}
+		// A rejected credential is not drift: fail rather than degrade into the fallback,
+		// which would preserve state and report a clean plan on an unread workspace.
+		if isAuthDenial(res, err) {
+			authDenialError(&resp.Diagnostics, "guardrail "+m.Name.ValueString(), err)
+			return
+		}
+		if res != nil && (res.Status == 400 || res.Status == 403 || res.Status == 405) {
+			lr := listFindErr(ctx, c, "/sdk/guardrails", "name", m.Name.ValueString())
+			switch lr.found {
+			case existsYes:
+				m.hydrate(lr.item) // the LIST item is a full object; hydrate or import comes back bare
+				m.WorkspaceID = resolveWorkspaceID(c, m.WorkspaceID)
+				resp.Diagnostics.Append(resp.State.Set(ctx, &m)...)
+			case existsNo:
+				resp.State.RemoveResource(ctx)
+			case existsUnknown:
+				if lr.authDenied() {
+					authDenialError(&resp.Diagnostics, "guardrail "+m.Name.ValueString(), lr.err)
+					return
+				}
+				degradedReadWarning(&resp.Diagnostics, "guardrail "+m.Name.ValueString(), err, lr)
+				m.WorkspaceID = resolveWorkspaceID(c, m.WorkspaceID)
+				resp.Diagnostics.Append(resp.State.Set(ctx, &m)...)
+			}
+			return
+		}
+		resp.Diagnostics.AddError("Read guardrail failed", err.Error())
+		return
+	}
+	m.hydrate(res.Body)
+	m.WorkspaceID = resolveWorkspaceID(c, m.WorkspaceID)
+	resp.Diagnostics.Append(resp.State.Set(ctx, &m)...)
+}
+
+// hydrate copies the server's scalars onto the model. Shared by the normal read and the
+// LIST-fallback read so the two paths cannot drift — a bug that shipped once: the fallback
+// set state without hydrating, so `terraform import` on a domain with no GET-by-id route
+// returned a resource with nothing but its name.
+//
+// `rules` is intentionally left config-authoritative: the server enriches each rule with
+// defaults and its own ordering, and mirroring that would fight the config forever — the
+// same reasoning as slot_type value ordering.
+func (m *guardrailModel) hydrate(b map[string]any) {
+	// Captured BEFORE anything is overwritten: an import read carries no prior state, so `name` is
+	// still null. Reading it after the refresh below always says "not an import" — the ordering
+	// mistake that made the first attempt at the acxd_role version of this fix no-op.
+	isImport := m.Name.IsNull() && m.Rules == nil
+
+	m.Name = refreshOptionalString(m.Name, b["name"])
+	m.Trigger = refreshOptionalString(m.Trigger, b["trigger"])
+	m.Description = refreshOptionalString(m.Description, b["description"])
+	m.IntegrationType = refreshOptionalString(m.IntegrationType, b["integrationType"])
+	if v, ok := b["active"].(bool); ok && (!m.Active.IsNull() || isImport) {
+		m.Active = types.BoolValue(v)
+	}
+
+	// IMPORT EXCEPTION for `rules`, which hydrate otherwise never touches at all.
+	//
+	// In steady state `rules` is config-authoritative: the service reshapes and re-orders them, and
+	// refreshing would produce diffs no apply can settle. On import there is no config, so state came
+	// back with no rules and no `active` at all.
+	//
+	// THE ACTUAL CONSEQUENCE, stated precisely rather than dramatically. `rules` is Required, so a
+	// config always declares them and an apply would re-send whatever the config says — it would not
+	// silently strip enforcement. What import produced was STATE THAT DID NOT MATCH REALITY: a
+	// spurious "will be updated in-place" on the first plan after adopting a guardrail, listing every
+	// rule as new. That is a correctness bug in the import path and it is what ImportStateVerify
+	// exists to catch, but it is not privilege loss, and an earlier draft of this comment said it was.
+	//
+	// The general rule this case taught: a gated refresh is harmful in proportion to whether the WRITE
+	// is gated the same way. `acxd_workspace.tags` gates both (hydrate skips them, body omits them), so
+	// import not recovering tags costs nothing — the service keeps them. Here only the read was gated.
+	//
+	// FOUND BY ADDING AN IMPORT STEP to TestAccTypedGuardrail. It is the FOURTH instance of this same
+	// defect — analytics_tag returned only its name, programmatic_user lost its union variant, role
+	// dropped every permission, and now this. The pattern is always "refresh only what the config
+	// declared", which is correct in steady state and wrong on import, and it is invisible until
+	// something imports the resource and re-plans it.
+	if isImport {
+		if raw, ok := b["rules"].([]any); ok {
+			m.Rules = hydrateGuardrailRules(raw)
+		}
+	}
+}
+
+// hydrateGuardrailRules converts the wire form of a rule list. Only used on import: see hydrate.
+func hydrateGuardrailRules(raw []any) []guardrailRuleModel {
+	out := make([]guardrailRuleModel, 0, len(raw))
+	for _, it := range raw {
+		rm, ok := it.(map[string]any)
+		if !ok {
+			continue
+		}
+		one := guardrailRuleModel{
+			ID:          dsString(rm, "id"),
+			Name:        dsString(rm, "name"),
+			Description: dsString(rm, "description"),
+			Active:      types.BoolNull(),
+		}
+		if v, ok := rm["active"].(bool); ok {
+			one.Active = types.BoolValue(v)
+		}
+		if d, ok := rm["detection"].(map[string]any); ok {
+			one.Detection = &guardrailDetection{
+				Method:    dsString(d, "method"),
+				Pattern:   dsString(d, "pattern"),
+				Prompt:    dsString(d, "prompt"),
+				Threshold: types.Float64Null(),
+			}
+			if f, ok := d["threshold"].(float64); ok {
+				one.Detection.Threshold = types.Float64Value(f)
+			}
+			one.Detection.Keywords = stringsFromAny(d["keywords"])
+		}
+		if e, ok := rm["enforcement"].(map[string]any); ok {
+			one.Enforcement = &guardrailEnforcement{
+				Action: dsString(e, "action"),
+				Tags:   stringsFromAny(e["tags"]),
+				// behavior is a UNION; kept as JSON here for the same reason the resource does.
+				BehaviorJSON: dsJSONString(e, "behavior"),
+			}
+		}
+		out = append(out, one)
+	}
+	return out
+}
+
+// stringsFromAny converts a wire string list, returning nil when absent so an omitted list stays
+// omitted rather than becoming an empty one the config never wrote.
+func stringsFromAny(v any) []types.String {
+	raw, ok := v.([]any)
+	if !ok {
+		return nil
+	}
+	out := make([]types.String, 0, len(raw))
+	for _, e := range raw {
+		if s, ok := e.(string); ok {
+			out = append(out, types.StringValue(s))
+		}
+	}
+	return out
+}
+
+func (r *guardrailResource) Update(ctx context.Context, req resource.UpdateRequest, resp *resource.UpdateResponse) {
+	var m guardrailModel
+	resp.Diagnostics.Append(req.Plan.Get(ctx, &m)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+	c := scopedClient(r.c, m.WorkspaceID)
+	body, err := m.body()
+	if err != nil {
+		resp.Diagnostics.AddError("Invalid guardrail", err.Error())
+		return
+	}
+	// `id` is Computed, so the PLAN value can be unknown — take the server-assigned id from
+	// STATE (the same bug class that made three other resources PATCH an empty path).
+	var prior guardrailModel
+	resp.Diagnostics.Append(req.State.Get(ctx, &prior)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+	id := prior.ID.ValueString()
+	if id == "" {
+		id = m.Name.ValueString()
+	}
+	res, err := c.Do(ctx, "PATCH", "/sdk/guardrails/"+id, body)
+	if err != nil {
+		resp.Diagnostics.AddError("Update guardrail failed", err.Error())
+		return
+	}
+	m.ID = types.StringValue(id)
+	if res != nil {
+		r.resolveRuleIDs(&m, res.Body)
+	}
+	m.WorkspaceID = resolveWorkspaceID(c, m.WorkspaceID)
+	resp.Diagnostics.Append(resp.State.Set(ctx, &m)...)
+}
+
+func (r *guardrailResource) Delete(ctx context.Context, req resource.DeleteRequest, resp *resource.DeleteResponse) {
+	var m guardrailModel
+	resp.Diagnostics.Append(req.State.Get(ctx, &m)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+	c := scopedClient(r.c, m.WorkspaceID)
+	if res, err := c.Do(ctx, "DELETE", "/sdk/guardrails/"+m.ID.ValueString(), nil); err != nil {
+		if res == nil || res.Status != 404 {
+			resp.Diagnostics.AddError("Delete guardrail failed", err.Error())
+		}
+	}
+}
+
+func (r *guardrailResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
+	resource.ImportStatePassthroughID(ctx, path.Root("id"), req, resp)
+}

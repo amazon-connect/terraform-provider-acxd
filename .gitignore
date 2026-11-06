@@ -1,0 +1,63 @@
+/terraform-provider-acxd
+*.tfstate
+*.tfstate.*
+.terraform/
+.terraform.lock.hcl
+
+# NOTE: terraform.tfstate contains SECRETS in cleartext (data-request webhook headers
+# carry x-nlx-shared-secret). Marking webhook_json/fields_json Sensitive only redacts
+# CLI output — Terraform still writes the value to state. Use an encrypted remote
+# backend before this is shared or run in CI.
+
+# Terraform variable files: routinely hold tokens/shared secrets.
+*.tfvars
+*.tfvars.json
+crash.log
+crash.*.log
+terraform.rc
+.terraformrc
+
+# Build artifacts
+/dist/
+terraform-provider-acxd_v*
+*.exe
+*.test
+
+# `make docscheck` renders the docs into this scratch dir to diff against docs/. It is
+# removed on success; ignored so an interrupted run cannot commit a second copy of docs/.
+/.docscheck/
+
+# Coverage
+coverage.out
+coverage.txt
+coverage.html
+profile.cov
+
+# Editor / OS
+.idea/
+*.iml
+.vscode/
+.DS_Store
+
+# Saved plan files. NOT optional: a plan file embeds every variable value in CLEARTEXT, including
+# `sensitive = true` ones — a `terraform show -json tfplan` prints the webhook shared secret in
+# full. So a plan file is exactly as sensitive as terraform.tfstate and must never be committed.
+# (Learned the hard way on 2026-08-20: a plan was written into examples/prod-one-apply/ with a live
+# secret in it, and nothing here would have stopped `git add -A` from taking it.)
+tfplan
+*.tfplan
+*.tfplan.*
+
+# Go module and build caches when CI points GOMODCACHE/GOCACHE inside the workspace
+.gocache/
+.gomodcache/
+
+# Credential files, by the names they get in practice. Nothing here should ever hold a real token —
+# the documented path is the ACXD_SDK_API_TOKEN environment variable — but a file is what someone
+# reaches for while debugging, and an ACXD token does not expire.
+token.txt
+*.token
+pat
+.env
+.env.*
+*.pem

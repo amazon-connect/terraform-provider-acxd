@@ -1,0 +1,32 @@
+# Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved.
+# SPDX-License-Identifier: Apache-2.0
+
+# Development. Copy this file per environment; the only thing that changes is what is in here.
+#
+# webhook_secret is deliberately ABSENT. Pass it from your secret store at apply time:
+#
+#   cp dev.tfvars.example dev.tfvars
+#   TF_VAR_webhook_secret="$(get-secret acxd/dev/webhook)" terraform apply -var-file=dev.tfvars
+#
+# Committing it would put a live shared secret in git, and Terraform would also write it to state in
+# cleartext — see the backend note in main.tf. `.tfvars` is gitignored in this repository for exactly
+# that reason, which is why these ship as `.example`: copy, fill in, do not commit the copy.
+
+environment = "development"
+
+# Workspace ids are addresses, not secrets, so they are safe to commit. Replace with your own.
+workspace_ids = {
+  development = "00000000-0000-0000-0000-00000000dev0"
+  qa          = "00000000-0000-0000-0000-0000000000qa"
+  staging     = "00000000-0000-0000-0000-000000stage0"
+  production  = "00000000-0000-0000-0000-00000000prod"
+}
+
+webhook_urls = {
+  development = "https://dev.example.internal/webhook/"
+  qa          = "https://qa.example.internal/webhook/"
+  staging     = "https://staging.example.internal/webhook/"
+  production  = "https://api.example.com/webhook/"
+}
+
+app_version = "v1.0.0"
