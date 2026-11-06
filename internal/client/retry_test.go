@@ -545,4 +545,15 @@ func TestRetryPolicy_constantsAreSelfConsistent(t *testing.T) {
 	if ra := maxRetryAfter * time.Duration(maxAttempts-1); ra > maxTotalWait {
 		t.Errorf("worst-case clamped Retry-After total %v exceeds maxTotalWait %v", ra, maxTotalWait)
 	}
+	var throttleWorst time.Duration
+	for attempt := 1; attempt < maxAttempts; attempt++ {
+		d := throttleBackoff << (attempt - 1)
+		if d > maxBackoff {
+			d = maxBackoff
+		}
+		throttleWorst += d
+	}
+	if throttleWorst > maxTotalWait {
+		t.Errorf("worst-case 429 backoff %v exceeds maxTotalWait %v", throttleWorst, maxTotalWait)
+	}
 }

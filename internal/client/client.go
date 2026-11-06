@@ -51,6 +51,11 @@ const (
 	initialBackoff = 500 * time.Millisecond // doubled per retry
 	maxBackoff     = 5 * time.Second        // per-retry ceiling
 	maxTotalWait   = 30 * time.Second       // cumulative sleep ceiling across retries
+	// throttleBackoff is the base wait after a 429 that names no Retry-After, doubled per retry and
+	// capped at maxBackoff. The service's 429 names none, and under load one took up to 8.3 seconds
+	// to clear, measured with reads of flows and slot types 80 at a time; initialBackoff's waits add
+	// up to 3.5 seconds at most. See backoff.
+	throttleBackoff = 2 * time.Second
 	// maxRetryAfter clamps a hostile/absurd Retry-After. Kept at maxTotalWait/3 so
 	// a clamped Retry-After can still be honored on every allowed retry instead of
 	// instantly blowing the total-wait budget and degrading to zero retries.
@@ -420,7 +425,8 @@ func (c *Client) Do(ctx context.Context, method, path string, body any) (*Respon
 	for attempt := 1; ; attempt++ {
 		out, err = c.attempt(ctx, method, path, payload, attempt)
 
-		if attempt >= maxAttempts || !retryable || !shouldRetry(out, err) {
+		// A caller whose context has ended is going away, whatever the attempt's own error says.
+		if attempt >= maxAttempts || !retryable || ctx.Err() != nil || !shouldRetry(out, err) {
 			break
 		}
 		d := backoff(attempt, out)
@@ -572,9 +578,20 @@ func shouldRetry(res *Response, err error) bool {
 // interface would replay permanently-broken cases (bad TLS chain, unsupported
 // scheme) three extra times for nothing.
 // A context cancellation is never transient — Terraform is going away.
+//
+// A deadline is transient only when it is this client's own per-attempt Timeout. http.Client
+// reports that as a *url.Error that matches context.DeadlineExceeded ("context deadline exceeded
+// (Client.Timeout exceeded while awaiting headers)"), so treating every DeadlineExceeded as final
+// left a read the service had held for the full Timeout unretried, and Terraform's refresh failed
+// on it. A deadline the caller's context set is caught before this in Do, which stops once ctx has
+// ended, and a bare DeadlineExceeded that did not come through the transport is never transient.
 func isTransientNetErr(err error) bool {
-	if err == nil || errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+	if err == nil || errors.Is(err, context.Canceled) {
 		return false
+	}
+	if errors.Is(err, context.DeadlineExceeded) {
+		var uerr *url.Error
+		return errors.As(err, &uerr) && uerr.Timeout()
 	}
 	for _, se := range []syscall.Errno{
 		syscall.ECONNREFUSED, syscall.ECONNRESET, syscall.EPIPE,
@@ -596,11 +613,23 @@ func isTransientNetErr(err error) bool {
 }
 
 // backoff returns the sleep before the next attempt: Retry-After if the service
-// supplied one, else exponential (initialBackoff × 2^(attempt-1), capped) with
-// full jitter to avoid synchronizing parallel resource operations.
+// supplied one; after a 429 without one, throttleBackoff × 2^(attempt-1), capped,
+// with the upper half jittered; else exponential (initialBackoff × 2^(attempt-1),
+// capped) with full jitter to avoid synchronizing parallel resource operations.
 func backoff(attempt int, res *Response) time.Duration {
 	if d, ok := retryAfter(res); ok {
 		return d
+	}
+	if res != nil && res.Status == http.StatusTooManyRequests {
+		// A throttle, not a blip: wait at least half the ceiling, so three retries cover 5.5 to 11
+		// seconds rather than 0.35 to 3.5, and still jitter, so throttled requests do not return
+		// together.
+		d := throttleBackoff << (attempt - 1)
+		if d > maxBackoff || d <= 0 {
+			d = maxBackoff
+		}
+		// #nosec G404 -- retry jitter, not a secret; rationale below.
+		return d/2 + mathrand.N(d-d/2+1)
 	}
 	d := initialBackoff << (attempt - 1)
 	if d > maxBackoff || d <= 0 { // <=0 guards shift overflow

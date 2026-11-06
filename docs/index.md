@@ -353,6 +353,31 @@ apply.
   configurations against the same workspace at the same time can still collide, and the
   retry is what covers that.
 
+- **Deletes of flows and slot types are serialized and retried the same way.** Deleting
+  several at once, as `terraform destroy` does, can get answers that say nothing is wrong with
+  the request:
+
+  ```text
+  500 InternalServerException: Failed to delete conversation flow.
+  500 InternalServerException: Failed to delete slot.
+  429 Too Many Requests
+  ```
+
+  After most such `500`s the item is still there, so the delete has to be sent again; after
+  some it is gone, and the retry then reads `404`, which counts as deleted. The provider
+  deletes flows and slot types under the same mutex as their creates, so one apply sends one
+  of those writes at a time, and when the client's own retries run out it waits longer and
+  runs the delete again, up to four times in all. Deletes of other resource types are not
+  serialized. Two destroys against one workspace at once can still collide, and the retry is
+  what covers that.
+
+- **Throttled and slow reads are retried.** Under load, a read can get `429 Too Many Requests`,
+  which the service sends without a `Retry-After`, or take long enough to hit the client's
+  60-second per-attempt timeout. `GET`, `PUT` and `DELETE` requests are retried on both, up
+  to four attempts in all. After a `429` the client waits 2, then 4, then 5 seconds, each
+  jittered down to as little as half. The client never replays a `POST` or a `PATCH`, so most
+  updates are not retried; see above for how creates are.
+
 - **Build and deploy are modeled as resources**
   (`acxd_application_build`, `acxd_application_deployment`), not as provisioners.
   A build is triggered by changing `content_hash`; a deployment is re-pointed by

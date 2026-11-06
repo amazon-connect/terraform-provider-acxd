@@ -310,10 +310,11 @@ func (r *slotTypeResource) Delete(ctx context.Context, req resource.DeleteReques
 		return
 	}
 	c := scopedClient(r.c, m.WorkspaceID)
-	if res, err := c.Do(ctx, "DELETE", "/sdk/slot-types/"+m.SlotTypeID.ValueString(), nil); err != nil {
-		if res == nil || res.Status != 404 {
-			resp.Diagnostics.AddError("Delete slot_type failed", err.Error())
-		}
+	id := m.SlotTypeID.ValueString()
+	if err := serializedDelete(ctx, "acxd_slot_type."+id, func() (*client.Response, error) {
+		return c.Do(ctx, "DELETE", "/sdk/slot-types/"+id, nil)
+	}); err != nil {
+		resp.Diagnostics.AddError("Delete slot_type failed", err.Error())
 	}
 }
 

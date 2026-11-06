@@ -656,10 +656,11 @@ func (r *flowResource) Delete(ctx context.Context, req resource.DeleteRequest, r
 		return
 	}
 	c := scopedClient(r.c, m.WorkspaceID)
-	if res, err := c.Do(ctx, "DELETE", "/sdk/flows/"+m.FlowID.ValueString(), nil); err != nil {
-		if res == nil || res.Status != 404 {
-			resp.Diagnostics.AddError("Delete flow failed", err.Error())
-		}
+	id := m.FlowID.ValueString()
+	if err := serializedDelete(ctx, "acxd_flow."+id, func() (*client.Response, error) {
+		return c.Do(ctx, "DELETE", "/sdk/flows/"+id, nil)
+	}); err != nil {
+		resp.Diagnostics.AddError("Delete flow failed", err.Error())
 	}
 }
 

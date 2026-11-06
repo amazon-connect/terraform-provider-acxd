@@ -36,6 +36,24 @@ Designer).
 
 ### Fixed
 
+- `acxd_flow` and `acxd_slot_type`: deletes now run one at a time under the mutex creates already
+  use, and a delete that still gets `429 Too Many Requests` or a `5xx` after the client's own
+  retries is run again with the create retry's longer waits, up to four times. Deleting 10 or more
+  flows and slot types at once returned `500 InternalServerException` ("Failed to delete
+  conversation flow." or "Failed to delete slot."), and under heavier load `429`, and one of two
+  `terraform destroy` runs against one workspace failed on a `429` once the client's retries ran
+  out. A `404` on any attempt still counts as deleted.
+- Reads and other idempotent requests (`GET`, `PUT`, `DELETE`) that the service holds past the
+  client's 60-second per-attempt timeout are now retried. Go reports that timeout as
+  `context deadline exceeded (Client.Timeout exceeded while awaiting headers)`, which matches
+  `context.DeadlineExceeded`, and the client treated every such error as final, so a refresh failed
+  on one slow read. A deadline the caller's context sets still stops the retries, and a `POST` is
+  still never replayed.
+- A `429 Too Many Requests` without `Retry-After` now waits longer before each retry: 2 seconds
+  doubled per retry and capped at 5, with the upper half jittered, so the three retries span 5.5 to
+  11 seconds instead of 0.35 to 3.5. Reading 80 flows and slot types at once, a `429` took up to
+  8.3 seconds to clear, and the service's `429` names no `Retry-After`. Other retried failures keep
+  the shorter backoff.
 - `acxd_live_sync_script_deployment`: a deployment still `scheduled` when the 5-minute wait runs out
   now fails the apply, on create and on update. It was written to state while the apply reported
   success. Found by the CSE security scan.
