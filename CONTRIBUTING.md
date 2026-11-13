@@ -7,7 +7,7 @@ change.
 
 ## Requirements
 
-- Go 1.26.10 or later. This is a **security floor, not a convenience**: `govulncheck` covers the
+- Go 1.26.11 or later. This is a **security floor, not a convenience**: `govulncheck` covers the
   standard library, and earlier releases carry known `crypto/x509` and `net/http` vulnerabilities this
   provider's code reaches. Go 1.25 is out of security support, so no 1.25 patch release fixes them.
   Building with an older release fails the `govulncheck` CI job
