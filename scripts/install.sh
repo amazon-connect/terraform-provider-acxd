@@ -46,7 +46,7 @@ command -v go >/dev/null 2>&1 || die "Go is required but not on PATH.
   Install Go 1.21 or newer from https://go.dev/dl/ (the build fetches the exact toolchain it needs)."
 
 # GOTOOLCHAIN, which pins the build toolchain below, needs Go 1.21+.
-gover=$(go env GOVERSION)                 # e.g. go1.26.10
+gover=$(go env GOVERSION)                 # e.g. go1.26.11
 gover=${gover#go}; gmaj=${gover%%.*}; grest=${gover#*.}; gmin=${grest%%.*}
 if [ "$gmaj" -lt 1 ] || { [ "$gmaj" -eq 1 ] && [ "${gmin%%[!0-9]*}" -lt 21 ]; }; then
   die "Go $gover is too old; Go 1.21 or newer is required."

@@ -24,10 +24,11 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # 1.26.10 is the SECURITY FLOOR declared in go.mod: earlier releases carry known
-        # crypto/x509 and net/http vulnerabilities this code reaches, and Go 1.25 is out of
-        # security support. The matrix tests that floor plus the current stable release.
-        go: ['1.26.10', 'stable']
+        # 1.26.11 is the SECURITY FLOOR declared in go.mod: earlier releases carry known
+        # crypto/x509 and net/http vulnerabilities that govulncheck reports for this code
+        # (GO-2026-6859 is fixed in 1.26.11), and Go 1.25 is out of security support. The
+        # matrix tests that floor plus the current stable release.
+        go: ['1.26.11', 'stable']
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

@@ -1,6 +1,6 @@
 module github.com/amazon-connect/terraform-provider-acxd
 
-go 1.26.10
+go 1.26.11
 
 require (
 	github.com/hashicorp/terraform-json v0.29.0

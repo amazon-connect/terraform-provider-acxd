@@ -18,6 +18,9 @@ Designer).
 
 ### Security
 
+- Requires Go 1.26.11 or later (the floor in `go.mod`, which `install.sh` builds with). It fixes
+  GO-2026-6859 in `net/http`, an HTTP/1 server crash. The provider runs no HTTP server, so it was not
+  exposed, but `govulncheck` reports it for any build on an earlier Go.
 - Error messages that quote the service's error response redact any field named like a credential
   (an API key, token, secret, password, authorization or value) before quoting it, because those
   messages reach terminals and CI logs. Found by the CSE security scan.
