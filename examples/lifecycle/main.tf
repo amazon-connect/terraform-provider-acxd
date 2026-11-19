@@ -140,7 +140,7 @@ resource "acxd_application_build" "v" {
   application_id = acxd_application.app.id
 
   # Exercises the new block. A build scales with flow count; the 5-minute default is fine here
-  # but a large agent needs headroom, and before this existed there was no way to ask for it.
+  # but a large application needs headroom, and before this existed there was no way to ask for it.
   timeouts = { create = "20m" }
   version  = "v0.1.0"
   content_hash = sha256(jsonencode({

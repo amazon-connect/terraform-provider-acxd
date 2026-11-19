@@ -16,8 +16,8 @@ import (
 // Per-resource operation timeouts for the three code paths that poll the service.
 //
 // These exist because the polling deadlines used to be hardcoded at 5 minutes with no way to
-// change them. Our agent builds in about fifteen seconds, so we never hit it — but a caller with a
-// much larger agent would, and when they did the apply would fail with no recourse at all: no flag,
+// change them. Our application builds in about fifteen seconds, so we never hit it — but a caller with a
+// much larger application would, and when they did the apply would fail with no recourse at all: no flag,
 // no environment variable, no retry. A hard failure a user cannot work around is worse than a slow
 // one they can.
 //
@@ -61,7 +61,7 @@ func timeoutsCreateSchema(defaults string) schema.SingleNestedAttribute {
 				Validators: []validator.String{durationString{}},
 			},
 		},
-		MarkdownDescription: "Operation timeouts. Raise `create` for a large agent: a build scales with the " +
+		MarkdownDescription: "Operation timeouts. Raise `create` for a large application: a build scales with the " +
 			"number of flows, the default is " + defaults + ", and exceeding it fails the apply.",
 	}
 }

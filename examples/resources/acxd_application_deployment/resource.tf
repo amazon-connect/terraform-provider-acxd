@@ -1,7 +1,7 @@
 # Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved.
 # SPDX-License-Identifier: Apache-2.0
 
-# A deployment points one environment at one build — it is what makes an agent answer traffic.
+# A deployment points one environment at one build — it is what makes an application answer traffic.
 # The application, its flow and the build are inlined so the snippet is copy-pasteable.
 
 resource "acxd_flow" "welcome" {
@@ -28,8 +28,8 @@ resource "acxd_flow" "welcome" {
 }
 
 resource "acxd_application" "insurance" {
-  name        = "insurance-agent"
-  description = "Insurance policy and claims agent" # ASCII only
+  name        = "insurance-assistant"
+  description = "Insurance policy and claims assistant" # ASCII only
   flow_ids    = [acxd_flow.welcome.flow_id]
 
   settings = {

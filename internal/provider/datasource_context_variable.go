@@ -15,7 +15,7 @@ import (
 // contextVariableDataSource reads a context variable by name.
 //
 // WHY IT MATTERS MORE THAN IT LOOKS: flows reference context variables as `{Context.<name>}`, and an
-// application BUILD validates those references — so a missing context variable makes the whole agent
+// application BUILD validates those references — so a missing context variable makes the whole application
 // structurally invalid, not just one flow. Asserting existence before the build is the difference
 // between a failed `plan` and a failed deployment.
 //
@@ -57,7 +57,7 @@ func (d *contextVariableDataSource) Schema(_ context.Context, _ datasource.Schem
 		MarkdownDescription: "Reads a context variable by `name`, so a configuration can assert one exists before an " +
 			"application build depends on it.\n\n" +
 			"Flows reference these as `{Context.<name>}` and the build **validates** those references, so a missing " +
-			"context variable makes the agent structurally invalid — not just the one flow that named it.\n\n" +
+			"context variable makes the application structurally invalid — not just the one flow that named it.\n\n" +
 			"Resolved by listing and filtering, because the collection has **no GET-by-id route**.",
 		Attributes: map[string]schema.Attribute{
 			"workspace_id": workspaceIDDataSourceAttribute(),

@@ -1,7 +1,7 @@
 # Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved.
 # SPDX-License-Identifier: Apache-2.0
 
-# Minimal throwaway agent for exercising create -> build -> deploy against a real workspace.
+# Minimal throwaway application for exercising create -> build -> deploy against a real workspace.
 #
 # A greeting flow, one slot type and a knowledge base — enough to drive the whole pipeline with no
 # external webhook. All ids are `tfprobe`-prefixed so it cannot collide with anything real, and
@@ -62,14 +62,14 @@ resource "acxd_flow" "welcome" {
       nodeId     = "greet"
       type       = "basic"
       childNodes = [{ conditions = [] }]
-      messages   = [{ type = "text", body = "Hi! This agent was created by Terraform. How can I help?" }]
+      messages   = [{ type = "text", body = "Hi! This assistant was created by Terraform. How can I help?" }]
     }
   })
 }
 
 resource "acxd_application" "probe" {
   name        = "example-insurance-tf"
-  description = "Terraform provider PoC — throwaway agent (safe to delete)."
+  description = "Terraform provider PoC — throwaway application (safe to delete)."
   flow_ids    = [acxd_flow.welcome.flow_id]
 
   settings_json = jsonencode({

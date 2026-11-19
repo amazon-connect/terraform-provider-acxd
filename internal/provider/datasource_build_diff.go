@@ -96,7 +96,7 @@ func (d *buildDiffDataSource) Schema(_ context.Context, _ datasource.SchemaReque
 			},
 			"application_id": schema.StringAttribute{
 				Required: true,
-				MarkdownDescription: "Application that owns both builds (e.g. `acxd_application.agent.id`).\n\n" +
+				MarkdownDescription: "Application that owns both builds (e.g. `acxd_application.assistant.id`).\n\n" +
 					"**The service does not validate this value.** A nonexistent application id returns `200` " +
 					"with the diff of the two builds anyway — verified byte-identical to the correct call — " +
 					"because the diff resolves from the build ids alone. So a typo here is not caught, and " +

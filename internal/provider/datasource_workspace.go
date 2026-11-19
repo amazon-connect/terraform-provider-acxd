@@ -21,7 +21,7 @@ import (
 // first element". That is a discipline stated in prose and enforced nowhere.
 //
 // This encodes it instead. Two workspaces with the requested name is an ERROR, not a silent pick of
-// whichever sorted first — because the consequence of guessing is deploying an agent into another
+// whichever sorted first — because the consequence of guessing is deploying an application into another
 // team's workspace.
 type workspaceDataSource struct{ c *client.Client }
 
@@ -57,7 +57,7 @@ func (d *workspaceDataSource) Schema(_ context.Context, _ datasource.SchemaReque
 		MarkdownDescription: "Reads **one** workspace by `name` or `id`.\n\n" +
 			"Prefer this over filtering `data.acxd_workspaces`: the plural lists every workspace the key can " +
 			"reach — 53 on the instance tested, most created by other people — and names are not unique. Here a duplicate " +
-			"name is an **error**, because silently picking one could deploy an agent into another team's " +
+			"name is an **error**, because silently picking one could deploy an application into another team's " +
 			"workspace.\n\n" +
 			"Note `workspace_id` (the request context) and `id` (the workspace being looked up) are different " +
 			"things, and need not match.",

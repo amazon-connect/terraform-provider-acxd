@@ -21,7 +21,7 @@ import (
 //
 // So the containment is team ⊃ workspace ⊃ application, three nested things with four names between
 // them: a workspace's id is `workspaceId` here and `applicationId` in the console, while
-// `application` means an AGENT here and the console's own API calls that `bots`.
+// `application` is the conversational application, which the console's own API calls `bots`.
 //
 // That also explains the authorization behavior that confused us for a day: an `x-api-key` is
 // authorized at TEAM level, not per workspace, which is why one key reaches every workspace on the
@@ -58,7 +58,7 @@ func (d *teamDataSource) Schema(_ context.Context, _ datasource.SchemaRequest, r
 	resp.Schema = schema.Schema{
 		MarkdownDescription: "The caller's **team**, which is an Amazon Connect **instance** — `team_id` is the " +
 			"instance ARN.\n\n" +
-			"The containment is `team` ⊃ `workspace` ⊃ `application` (agent). An API key is authorized at " +
+			"The containment is `team` ⊃ `workspace` ⊃ `application`. An API key is authorized at " +
 			"team level, not per workspace, which is why one key can reach every workspace on the instance " +
 			"and `workspace_id` selects a working context rather than a boundary.\n\n" +
 			"`GetTeam` takes no arguments — there is one team per credential — so this data source has " +

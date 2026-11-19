@@ -5,7 +5,7 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project
 adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-Because this provider manages live conversational agents, note the versioning promise in
+Because this provider manages live conversational applications, note the versioning promise in
 [CONTRIBUTING.md](CONTRIBUTING.md): **attribute names and types are part of the public interface.**
 Renaming or retyping an attribute breaks existing state and is a major-version change.
 
@@ -13,8 +13,8 @@ Renaming or retyping an attribute breaks existing state and is a major-version c
 
 ## [1.0.0] - 2026-11-29
 
-Initial public release: an infrastructure-as-code option for Amazon Connect ACXD (Agentic CX
-Designer).
+Initial public release: an infrastructure-as-code option for Agentic CX designer (ACXD) in Amazon
+Connect Customer.
 
 ### Security
 
@@ -154,7 +154,7 @@ Designer).
   `acxd_knowledge_base_document`, `acxd_knowledge_base_publication`, `acxd_guardrail`,
   `acxd_modality`, `acxd_secret`, `acxd_analytics_tag`, `acxd_role`, `acxd_programmatic_user`,
   `acxd_live_sync_script`, `acxd_live_sync_script_build` and `acxd_live_sync_script_deployment`.
-  Every one is importable, so an agent built in the console can be brought under Terraform.
+  Every one is importable, so an application built in the console can be brought under Terraform.
 - **21 data sources**, including `acxd_application_build_diff` (what a candidate build changes before
   you promote it) and `acxd_application_preflight` (whether every reference in an application's flows
   resolves, readable on every plan from a `check` block).
@@ -188,8 +188,8 @@ Designer).
   `terraform import`; omitted, each keeps the flow's current value. The order of `language_codes` is
   not significant: the same codes in another order plan no change, so an import whose configuration
   lists them in another order than the service still has an empty first plan.
-- Examples: a minimal agent (`examples/`), a complete 41-resource agent (`examples/full/`) and one
-  agent across four environments from a single configuration (`examples/environments/`).
+- Examples: a minimal application (`examples/`), a complete 41-resource application (`examples/full/`) and one
+  application across four environments from a single configuration (`examples/environments/`).
 - `scripts/install.sh`, which builds a release from its tagged source after verifying the source
   against the Go checksum database and the dependencies against the release's `go.sum`. Builds are
   reproducible. No prebuilt binaries are published.

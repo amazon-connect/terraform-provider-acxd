@@ -14,7 +14,7 @@ data "acxd_flow" "authenticate" {
 # Attach the console-built flow to an application this config does own.
 resource "acxd_application" "insurance" {
   name        = "example-insurance"
-  description = "Insurance claims and policy agent"
+  description = "Insurance claims and policy assistant"
   flow_ids    = [data.acxd_flow.authenticate.flow_id]
 
   settings = {

@@ -6,14 +6,14 @@ description: |-
   Checks an application's flows for references that resolve to nothing, and returns the result as data rather than as a diagnostic — so a check block can report it on every plan.
   acxd_application_build runs the same checks, but only when a build is cut. Delete or rename a context variable without touching a flow and no build follows, so nothing is checked while the deployed build quietly stops being valid. This is what closes that:
   
-  data "acxd_application_preflight" "agent" {
-    application_id = acxd_application.agent.id
+  data "acxd_application_preflight" "assistant" {
+    application_id = acxd_application.assistant.id
   }
   
   check "agent_references_resolve" {
     assert {
-      condition     = data.acxd_application_preflight.agent.ok
-      error_message = data.acxd_application_preflight.agent.summary
+      condition     = data.acxd_application_preflight.assistant.ok
+      error_message = data.acxd_application_preflight.assistant.summary
     }
   }
   
@@ -26,7 +26,7 @@ description: |-
   | `acxd_context_variable`'s delete guard | during the breaking apply, naming the flow | warns |
   | this data source in a `check` | the next plan | warns |
   So a deleted-or-renamed context variable is reported synchronously by the delete guard; this data source is what catches the cases the other two cannot see.
-  It costs API calls on every plan. One GET for the application, one per attached flow, three listings, and one GET per data request — the listing does not carry responseSchema, which the field check needs. Measured at ~21 calls and ~7 seconds for a 10-flow, 7-data-request agent. That is why this is an opt-in data source rather than something wired into every build's refresh, which would tax every plan whether or not you wanted the check.
+  It costs API calls on every plan. One GET for the application, one per attached flow, three listings, and one GET per data request — the listing does not carry responseSchema, which the field check needs. Measured at ~21 calls and ~7 seconds for a 10-flow, 7-data-request application. That is why this is an opt-in data source rather than something wired into every build's refresh, which would tax every plan whether or not you wanted the check.
 ---
 
 # acxd_application_preflight (Data Source)
@@ -36,14 +36,14 @@ Checks an application's flows for references that resolve to nothing, and return
 `acxd_application_build` runs the same checks, but only when a build is cut. Delete or rename a context variable without touching a flow and no build follows, so nothing is checked while the deployed build quietly stops being valid. This is what closes that:
 
 ```terraform
-data "acxd_application_preflight" "agent" {
-  application_id = acxd_application.agent.id
+data "acxd_application_preflight" "assistant" {
+  application_id = acxd_application.assistant.id
 }
 
 check "agent_references_resolve" {
   assert {
-    condition     = data.acxd_application_preflight.agent.ok
-    error_message = data.acxd_application_preflight.agent.summary
+    condition     = data.acxd_application_preflight.assistant.ok
+    error_message = data.acxd_application_preflight.assistant.summary
   }
 }
 ```
@@ -62,7 +62,7 @@ That is why there are three layers rather than one, and the delay only affects t
 
 So a deleted-or-renamed context variable is reported synchronously by the delete guard; this data source is what catches the cases the other two cannot see.
 
-*It costs API calls on every plan.* One `GET` for the application, one per attached flow, three listings, and one `GET` per data request — the listing does not carry `responseSchema`, which the field check needs. **Measured at ~21 calls and ~7 seconds** for a 10-flow, 7-data-request agent. That is why this is an opt-in data source rather than something wired into every build's refresh, which would tax every plan whether or not you wanted the check.
+*It costs API calls on every plan.* One `GET` for the application, one per attached flow, three listings, and one `GET` per data request — the listing does not carry `responseSchema`, which the field check needs. **Measured at ~21 calls and ~7 seconds** for a 10-flow, 7-data-request application. That is why this is an opt-in data source rather than something wired into every build's refresh, which would tax every plan whether or not you wanted the check.
 
 ## Example Usage
 
@@ -75,38 +75,38 @@ So a deleted-or-renamed context variable is reported synchronously by the delete
 # acxd_application_build runs the same checks, but only when a build is cut. Delete or
 # rename a context variable without touching a flow and no build follows, so nothing is
 # checked while the deployed build quietly stops being valid. This closes that gap.
-data "acxd_application_preflight" "agent" {
-  application_id = acxd_application.agent.id
+data "acxd_application_preflight" "assistant" {
+  application_id = acxd_application.assistant.id
 }
 
 # A check block warns without blocking, which is the right severity for something that
 # reports on the live world rather than on the configuration. It surfaces on `plan`.
 check "agent_references_resolve" {
   assert {
-    condition     = data.acxd_application_preflight.agent.ok
-    error_message = data.acxd_application_preflight.agent.summary
+    condition     = data.acxd_application_preflight.assistant.ok
+    error_message = data.acxd_application_preflight.assistant.summary
   }
 }
 
-# For a pipeline that should refuse to promote a broken agent, make it fatal instead by
+# For a pipeline that should refuse to promote a broken application, make it fatal instead by
 # hanging a precondition off the deployment.
 resource "acxd_application_deployment" "production" {
-  application_id = acxd_application.agent.id
+  application_id = acxd_application.assistant.id
   build_id       = acxd_application_build.v1.build_id
   environment    = "production"
   language_codes = ["en-US"]
 
   lifecycle {
     precondition {
-      condition     = data.acxd_application_preflight.agent.ok
-      error_message = "Refusing to deploy: ${data.acxd_application_preflight.agent.summary}"
+      condition     = data.acxd_application_preflight.assistant.ok
+      error_message = "Refusing to deploy: ${data.acxd_application_preflight.assistant.summary}"
     }
   }
 }
 
 # The full list, for a pipeline log or a review comment.
 output "preflight_findings" {
-  value = data.acxd_application_preflight.agent.findings
+  value = data.acxd_application_preflight.assistant.findings
 }
 ```
 
@@ -115,7 +115,7 @@ output "preflight_findings" {
 
 ### Required
 
-- `application_id` (String) Application to check (e.g. `acxd_application.agent.id`).
+- `application_id` (String) Application to check (e.g. `acxd_application.assistant.id`).
 
 ### Optional
 

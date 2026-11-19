@@ -1,10 +1,10 @@
 # terraform-provider-acxd
 
-Manage **Amazon Connect ACXD** (*Agentic CX Designer*) conversational agents as code.
+Manage **Agentic CX designer** (ACXD) conversational applications in **Amazon Connect Customer** as code.
 
-An ACXD agent is normally built by clicking through a console: draw the conversation flows, wire up
+An ACXD application is normally built by clicking through a console: draw the conversation flows, wire up
 the webhooks that fetch customer data, attach a knowledge base, then build and deploy it. This
-provider puts all of that in Terraform, so an agent becomes a reviewable artifact you can diff,
+provider puts all of that in Terraform, so an application becomes a reviewable artifact you can diff,
 promote between environments, and recreate from nothing.
 
 > **Status: provided as-is.** Neither the Terraform AWS provider nor the AWS Cloud Control (`awscc`)
@@ -28,7 +28,7 @@ resource "acxd_application_build" "v1" {
   application_id = acxd_application.assistant.id
   version        = "v1.0.0"
 
-  # Cut a new build whenever the agent's content changes. Hash the flows too,
+  # Cut a new build whenever the application's content changes. Hash the flows too,
   # not just settings — otherwise editing a flow cuts no build and the
   # deployment keeps serving the old one.
   content_hash = sha256(jsonencode({
@@ -46,15 +46,15 @@ resource "acxd_application_deployment" "production" {
 ```
 
 **21 resource types and 21 data sources**, every one scopable to a workspace. A complete 41-resource
-insurance agent — ten flows, the data requests that call its webhooks, slot types, context variables,
+insurance application — ten flows, the data requests that call its webhooks, slot types, context variables,
 and a knowledge base with its articles — deploys in **one `terraform apply`**.
 
 ## What you get
 
 | | |
 |---|---|
-| **The whole agent in one place** | Flows, data requests, slot types, knowledge bases, guardrails, modalities, secrets, roles and users — plus the build and deploy steps that push it live. Not a subset that leaves you finishing in the console |
-| **Adopt what already exists** | Every resource type is importable, so an agent built in the console can be brought under Terraform without rebuilding it |
+| **The whole application in one place** | Flows, data requests, slot types, knowledge bases, guardrails, modalities, secrets, roles and users — plus the build and deploy steps that push it live. Not a subset that leaves you finishing in the console |
+| **Adopt what already exists** | Every resource type is importable, so an application built in the console can be brought under Terraform without rebuilding it |
 | **Promotion between environments** | Flow definitions are JSON, so `file("flows/main_menu.json")` moves a tested configuration from dev to prod unchanged. `data.acxd_application_build_diff` tells you what a candidate build changes before you promote it. [`examples/environments/`](examples/environments/) is the worked pattern — one config, four environments, selected by a variable rather than by provider aliases |
 | **Several workspaces from one config** | Every resource takes its own `workspace_id`, so no provider aliases — including a workspace `acxd_workspace` creates in the *same* apply |
 | **No flags or workarounds** | Plain `terraform apply` at default parallelism. The provider handles the service's create-rate limit, polls builds and deployments to a terminal state, and treats JSON attributes as semantically equal so formatting never shows as drift |
@@ -103,9 +103,9 @@ terraform destroy
 
 Next:
 
-- **Build a real agent** from the worked examples: [`examples/`](examples/) (a small agent),
-  [`examples/full/`](examples/full/) (a complete 41-resource insurance agent) and
-  [`examples/environments/`](examples/environments/) (one agent across dev, qa, staging and prod).
+- **Build a real application** from the worked examples: [`examples/`](examples/) (a small application),
+  [`examples/full/`](examples/full/) (a complete 41-resource insurance application) and
+  [`examples/environments/`](examples/environments/) (one application across dev, qa, staging and prod).
 - **Look up any resource or data source** in [`docs/`](docs/): each page has a description, an
   example, every attribute and, where it applies, the import id.
 - **Use an existing workspace** instead of creating one: set `workspace_id` on the provider or on each
@@ -192,9 +192,9 @@ you out:
 - **`data.acxd_workspaces`** lists every workspace your token can reach, including other teams' on the
   same Amazon Connect instance. Filter it by name before acting on it.
 
-### Adopting an agent built in the console
+### Adopting an application built in the console
 
-Every resource type can be imported, so an existing agent can come under Terraform without being
+Every resource type can be imported, so an existing application can come under Terraform without being
 rebuilt. Write the resource blocks, add an `import` block for each (the import id is on each resource's
 page in `docs/`), and run `terraform plan` until it shows only imports and no changes. A secret imports
 without its value, because the API never returns it, so set `value_wo` (or `value`) in the
@@ -213,7 +213,7 @@ on a resource's computed attribute. A `destroy` then removes the workspace last.
 `acxd_application_build`, `acxd_application_deployment`, `acxd_knowledge_base_publication` and
 `acxd_live_sync_script_build` poll the service until it reaches a terminal state, and each accepts a
 `timeouts` block. The default `create` timeout is 5 minutes, or 10 for a knowledge base publication.
-Raise it for a large agent, because a build takes longer as the flow count grows:
+Raise it for a large application, because a build takes longer as the flow count grows:
 
 ```terraform
 resource "acxd_application_build" "v" {
@@ -229,8 +229,8 @@ minutes).
 
 Two service behaviors to plan around. Neither is something a configuration change fixes.
 
-**A successful build and deploy does not mean the agent is valid.** `BUILT` means the service
-assembled the agent, not that it can serve. Five known mistakes build cleanly and are then rejected by
+**A successful build and deploy does not mean the application is valid.** `BUILT` means the service
+assembled the application, not that it can serve. Five known mistakes build cleanly and are then rejected by
 the console's **Publish** action:
 
 1. a `{Context.*}` reference to a context variable that does not exist;
@@ -239,7 +239,7 @@ the console's **Publish** action:
 4. a `user_choice` node eliciting a slot type the flow does not declare;
 5. a `{System.capturedIntent}` redirect on an untrained flow.
 
-The SDK has no operation that validates an agent, so the provider checks all five itself:
+The SDK has no operation that validates an application, so the provider checks all five itself:
 
 - `acxd_flow` validates its own node graph at **plan time**: mistakes 4 and 5, plus dangling edges and
   a missing or duplicated `start` node. No credentials, no API call.
@@ -249,7 +249,7 @@ The SDK has no operation that validates an agent, so the provider checks all fiv
   it cannot read warns rather than blocks.
 
 **This is not a substitute for Publish.** Anything the console checks beyond these five is still
-invisible here, so run Publish after the first apply of a new agent. The SDK's own pre-promotion check,
+invisible here, so run Publish after the first apply of a new application. The SDK's own pre-promotion check,
 `data.acxd_application_build_diff`, shows what a build changes, not whether it is valid.
 
 **A `deployed` build is not necessarily the build serving customers.** Connect routes traffic by an
@@ -305,7 +305,7 @@ CONTRIBUTING.md                     for CHANGES: build, tests, and the four non-
 .github/dependabot.yml              Dependabot updates for Go modules and pinned GitHub Actions
 .gitleaks.toml                      secret-scanning rules, including the acxd_live_ token format
 examples/main.tf                    minimal example (Plan: 8 to add)
-examples/full/main.tf               complete example agent (Plan: 41 to add)
-examples/environments/              one agent across dev/qa/staging/prod from one config (Plan: 7 to add)
+examples/full/main.tf               complete example application (Plan: 41 to add)
+examples/environments/              one application across dev/qa/staging/prod from one config (Plan: 7 to add)
 scripts/install.sh                  builds a release from verified source into Terraform's implied local mirror
 ```

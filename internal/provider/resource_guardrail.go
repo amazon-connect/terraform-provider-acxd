@@ -24,7 +24,7 @@ import (
 // Hand-modeled from the Smithy model (guardrails.smithy) rather than from observed traffic. CRUD is
 // exercised live: TestAccTypedGuardrail creates one and
 // re-plans it empty. No import step, so the read path is less covered than the write path.
-// The example-insurance agent uses no guardrails, so nothing exercises one at conversation
+// The example-insurance application uses no guardrails, so nothing exercises one at conversation
 // time — enforcement behavior is unverified, only the resource lifecycle.
 //
 // Typed except for one field, deliberately: Enforcement.behavior is a Smithy UNION

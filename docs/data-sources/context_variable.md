@@ -4,7 +4,7 @@ page_title: "acxd_context_variable Data Source - acxd"
 subcategory: ""
 description: |-
   Reads a context variable by name, so a configuration can assert one exists before an application build depends on it.
-  Flows reference these as {Context.<name>} and the build validates those references, so a missing context variable makes the agent structurally invalid — not just the one flow that named it.
+  Flows reference these as {Context.<name>} and the build validates those references, so a missing context variable makes the application structurally invalid — not just the one flow that named it.
   Resolved by listing and filtering, because the collection has no GET-by-id route.
 ---
 
@@ -12,7 +12,7 @@ description: |-
 
 Reads a context variable by `name`, so a configuration can assert one exists before an application build depends on it.
 
-Flows reference these as `{Context.<name>}` and the build **validates** those references, so a missing context variable makes the agent structurally invalid — not just the one flow that named it.
+Flows reference these as `{Context.<name>}` and the build **validates** those references, so a missing context variable makes the application structurally invalid — not just the one flow that named it.
 
 Resolved by listing and filtering, because the collection has **no GET-by-id route**.
 
@@ -23,7 +23,7 @@ Resolved by listing and filtering, because the collection has **no GET-by-id rou
 # SPDX-License-Identifier: Apache-2.0
 
 # Flows reference context variables as {Context.<name>}, and an application BUILD
-# validates those references — so a missing one makes the whole agent structurally
+# validates those references — so a missing one makes the whole application structurally
 # invalid, not just the flow that named it. Assert first.
 data "acxd_context_variable" "customer_id" {
   name = "CustomerId"

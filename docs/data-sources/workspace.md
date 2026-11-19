@@ -4,7 +4,7 @@ page_title: "acxd_workspace Data Source - acxd"
 subcategory: ""
 description: |-
   Reads one workspace by name or id.
-  Prefer this over filtering data.acxd_workspaces: the plural lists every workspace the key can reach — 53 on the instance tested, most created by other people — and names are not unique. Here a duplicate name is an error, because silently picking one could deploy an agent into another team's workspace.
+  Prefer this over filtering data.acxd_workspaces: the plural lists every workspace the key can reach — 53 on the instance tested, most created by other people — and names are not unique. Here a duplicate name is an error, because silently picking one could deploy an application into another team's workspace.
   Note workspace_id (the request context) and id (the workspace being looked up) are different things, and need not match.
 ---
 
@@ -12,7 +12,7 @@ description: |-
 
 Reads **one** workspace by `name` or `id`.
 
-Prefer this over filtering `data.acxd_workspaces`: the plural lists every workspace the key can reach — 53 on the instance tested, most created by other people — and names are not unique. Here a duplicate name is an **error**, because silently picking one could deploy an agent into another team's workspace.
+Prefer this over filtering `data.acxd_workspaces`: the plural lists every workspace the key can reach — 53 on the instance tested, most created by other people — and names are not unique. Here a duplicate name is an **error**, because silently picking one could deploy an application into another team's workspace.
 
 Note `workspace_id` (the request context) and `id` (the workspace being looked up) are different things, and need not match.
 
@@ -25,7 +25,7 @@ Note `workspace_id` (the request context) and `id` (the workspace being looked u
 # Reads ONE workspace. Prefer this over filtering data.acxd_workspaces: the plural
 # lists every workspace the key can reach — 53 on the instance tested, most created
 # by other people — and names are not unique. Here a duplicate name is an ERROR, because
-# silently picking one could deploy an agent into a colleague's workspace.
+# silently picking one could deploy an application into a colleague's workspace.
 data "acxd_workspace" "insurance" {
   name = "example-insurance"
 }

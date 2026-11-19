@@ -127,7 +127,7 @@ type webhookModel struct {
 	// Version is an Int64, NOT a string: the SDK's WebhookConfig has no `version`
 	// field at all and once silently stripped it ("SDK data-request
 	// cannot express webhook.version"), so whatever the customer declares must
-	// round-trip byte-for-byte as a JSON *number*. The live agent uses 3.
+	// round-trip byte-for-byte as a JSON *number*. The live application uses 3.
 	Version      types.Int64                        `tfsdk:"version"`
 	SendContext  types.Bool                         `tfsdk:"send_context"`
 	Code         types.String                       `tfsdk:"code"`
@@ -198,7 +198,7 @@ func webhookHeadersSchema(where string) schema.ListNestedAttribute {
 				},
 				"dynamic": schema.BoolAttribute{
 					Optional:            true,
-					MarkdownDescription: "Whether the value is resolved at runtime rather than stored. Live agents send `false`.",
+					MarkdownDescription: "Whether the value is resolved at runtime rather than stored. Live applications send `false`.",
 				},
 				"required": schema.BoolAttribute{
 					Optional:            true,
@@ -249,7 +249,7 @@ func webhookSchemaAttribute() schema.SingleNestedAttribute {
 			},
 			"url": schema.StringAttribute{
 				Optional:            true,
-				MarkdownDescription: "Single endpoint URL. Prefer `environments` — external-mode agents need BOTH `production` and `development`.",
+				MarkdownDescription: "Single endpoint URL. Prefer `environments` — external-mode applications need BOTH `production` and `development`.",
 			},
 			"headers": webhookHeadersSchema(" for every environment"),
 			"environments": schema.MapNestedAttribute{
@@ -694,7 +694,7 @@ func buildWebhookBody(typed *webhookModel, raw types.String) (any, error) {
 // equivalent input (map keys are sorted by encoding/json, so equal key sets serialize
 // identically) — and it matters beyond aesthetics: sending `method: ""` or
 // `sendContext: false` where the customer said nothing would rewrite live config.
-// An explicitly-declared `false` (the live agent's `dynamic = false`) IS sent.
+// An explicitly-declared `false` (the live application's `dynamic = false`) IS sent.
 func (w *webhookModel) toAPI() (map[string]any, error) {
 	if w == nil {
 		return nil, fmt.Errorf("`webhook` block is not set")
@@ -835,7 +835,7 @@ func hydrateImportedWebhook(m *dataRequestModel, w map[string]any) {
 //
 // WHY IT EXISTS. Before it, importing an `acxd_data_request` populated the DEPRECATED `webhook_json`
 // and left the typed `webhook` block empty — so `terraform import` produced state written in the form
-// the documentation tells you not to use. Import is the main adoption path for an existing agent, so it
+// the documentation tells you not to use. Import is the main adoption path for an existing application, so it
 // has to land in the form we recommend, not the one being retired.
 //
 // Found by adding an import step to TestAccDataRequest_typedWebhookConverges.

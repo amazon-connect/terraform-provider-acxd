@@ -18,14 +18,14 @@ import (
 )
 
 // contextAttributeResource manages a workspace context attribute — a named slot that
-// flows read and write as `{Context.<name>}`. LIVE-VERIFIED (the service: the insurance test agent's
+// flows read and write as `{Context.<name>}`. LIVE-VERIFIED (the service: the insurance test application's
 // exampleCustomerId / exampleCustomerName / exampleGreeted).
 //
 // Typed replacement for the generic fields_json passthrough: the
 // shape is tiny and fully known, so there was never a reason for it to be a blob.
 // `schema_json` stays JSON on purpose — it is a Smithy `Document`, i.e. genuinely open.
 //
-// Migration is additive: `fields_json` still works (deprecated) because the live agent's
+// Migration is additive: `fields_json` still works (deprecated) because the live application's
 // state holds three of these, each with fields_json set. Both forms feed one builder.
 type contextAttributeResource struct{ c *client.Client }
 
@@ -53,7 +53,7 @@ func (r *contextAttributeResource) Metadata(_ context.Context, req resource.Meta
 func (r *contextAttributeResource) Schema(_ context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
 	resp.Schema = schema.Schema{
 		MarkdownDescription: "A workspace context variable, referenced from flows as `{Context.<name>}`. " +
-			"An application build validates those references, so a missing context variable makes the agent " +
+			"An application build validates those references, so a missing context variable makes the application " +
 			"structurally invalid.\n\nNamed *context attributes* before the service renamed the collection; " +
 			"`acxd_context_attribute` was the provider's earlier name for it.",
 		Attributes: map[string]schema.Attribute{
@@ -86,7 +86,7 @@ func (r *contextAttributeResource) Schema(_ context.Context, _ resource.SchemaRe
 			},
 			"disallow_external_modification": schema.BoolAttribute{
 				Optional:            true,
-				MarkdownDescription: "When true, only the agent may modify the value (not an external caller).",
+				MarkdownDescription: "When true, only the application may modify the value (not an external caller).",
 			},
 			"fields_json": schema.StringAttribute{
 				Optional:           true,

@@ -64,7 +64,7 @@ resource "acxd_knowledge_base_publication" "v1" {
 ### Optional
 
 - `description` (String) Publication description, up to 200 printable ASCII characters. ForceNew.
-- `timeouts` (Attributes) Operation timeouts. Raise `create` for a large agent: a build scales with the number of flows, the default is 10m, and exceeding it fails the apply. (see [below for nested schema](#nestedatt--timeouts))
+- `timeouts` (Attributes) Operation timeouts. Raise `create` for a large application: a build scales with the number of flows, the default is 10m, and exceeding it fails the apply. (see [below for nested schema](#nestedatt--timeouts))
 - `version` (String) Version label recorded on the publication, e.g. `v1.2.0`. When omitted, the service assigns one. ForceNew.
 - `workspace_id` (String) Workspace this resource lives in, sent as `x-workspace-id`. Defaults to the provider's `workspace_id`; set it here to place this resource in a different workspace, which is how one configuration can span several — including a workspace created by `acxd_workspace` **in the same apply**.
 

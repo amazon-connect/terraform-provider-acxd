@@ -46,7 +46,7 @@ import (
 //     `acxd_*` resource from the `acxd` provider block is a graph cycle besides.
 //   - so set `workspace_id = acxd_workspace.new.id` on the RESOURCES, which every resource in this
 //     provider accepts. That is an ordinary dependency edge: Terraform creates the workspace first,
-//     populates it, and on destroy removes it last. Verified with a 41-resource agent in one apply.
+//     populates it, and on destroy removes it last. Verified with a 41-resource application in one apply.
 //
 // One naming note, since it cost hours. The SDK is consistent: the model declares `workspaceId` and
 // `GET /sdk/workspaces/{id}` returns `workspaceId`. It is the CONSOLE's API that calls the same

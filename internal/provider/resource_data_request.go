@@ -101,7 +101,7 @@ func (r *dataRequestResource) Schema(_ context.Context, _ resource.SchemaRequest
 				// existing state has a value here, so it keeps planning "No changes".
 				Optional: true,
 				// Sensitive: `environments.*.headers[]` routinely carries auth material
-				// (our own agent puts `x-nlx-shared-secret` here). Verified:
+				// (our own application puts `x-nlx-shared-secret` here). Verified:
 				// the shared secret appears 7× in cleartext in a local terraform.tfstate.
 				// Sensitive suppresses CLI output; state itself must still be protected
 				// (use an encrypted remote backend). This is exactly the all-or-nothing
@@ -241,7 +241,7 @@ func (r *dataRequestResource) Read(ctx context.Context, req resource.ReadRequest
 	// HYDRATES THE TYPED BLOCK, NOT THE JSON TWIN. It used to fill `webhook_json`, which meant
 	// `terraform import` produced state in the deprecated form — the one the documentation tells you
 	// not to use — and a config using the typed block then showed a spurious swap of one for the
-	// other on its first plan. Import is how an existing agent gets adopted, so it must land in the
+	// other on its first plan. Import is how an existing application gets adopted, so it must land in the
 	// recommended form.
 	if m.Webhook == nil && (m.WebhookJSON.IsNull() || m.WebhookJSON.ValueString() == "") {
 		if w, ok := res.Body["webhook"].(map[string]any); ok && w != nil {

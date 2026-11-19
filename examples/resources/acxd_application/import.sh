@@ -12,5 +12,5 @@ terraform import acxd_application.insurance db4221ff-7176-48bc-881b-dd938884c25c
 # `name` and `description`: `settings` and `flow_ids` cannot be read from it.
 #
 # So the first plan after import shows your `settings` and `flow_ids` as additions, and applying
-# it PATCHes exactly what your configuration declares onto the live agent. Make the configuration
+# it PATCHes exactly what your configuration declares onto the live application. Make the configuration
 # match what is deployed before that apply, or it will detach flows nobody asked it to.

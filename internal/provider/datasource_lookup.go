@@ -89,7 +89,7 @@ func (l dsLookup) validate(id, name types.String, diags *diag.Diagnostics) {
 // fetch resolves one record, or reports why it could not.
 //
 // A data source ERRORS rather than returning an empty result: it has no prior state to protect, and
-// interpolating nulls into a configuration silently produces a broken agent instead of a failed plan.
+// interpolating nulls into a configuration silently produces a broken application instead of a failed plan.
 func (l dsLookup) fetch(ctx context.Context, c *client.Client, id, name string, diags *diag.Diagnostics) map[string]any {
 	if id != "" && l.canGetByID {
 		res, err := c.Do(ctx, "GET", l.collection+"/"+url.PathEscape(id), nil)

@@ -19,7 +19,7 @@ import (
 // Shared data-source plumbing.
 //
 // Data sources exist so a config can REFERENCE something it does not own — an
-// agent built in the console, a KB created by another team — instead of adopting
+// application built in the console, a KB created by another team — instead of adopting
 // it as a managed resource, which is the anti-pattern the design doc calls out.
 //
 // The read-only direction changes one rule from the resources: a resource that
