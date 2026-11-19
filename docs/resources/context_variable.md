@@ -3,13 +3,13 @@
 page_title: "acxd_context_variable Resource - acxd"
 subcategory: ""
 description: |-
-  A workspace context variable, referenced from flows as {Context.<name>}. An application build validates those references, so a missing context variable makes the agent structurally invalid.
+  A workspace context variable, referenced from flows as {Context.<name>}. An application build validates those references, so a missing context variable makes the application structurally invalid.
   Named context attributes before the service renamed the collection; acxd_context_attribute was the provider's earlier name for it.
 ---
 
 # acxd_context_variable (Resource)
 
-A workspace context variable, referenced from flows as `{Context.<name>}`. An application build validates those references, so a missing context variable makes the agent structurally invalid.
+A workspace context variable, referenced from flows as `{Context.<name>}`. An application build validates those references, so a missing context variable makes the application structurally invalid.
 
 Named *context attributes* before the service renamed the collection; `acxd_context_attribute` was the provider's earlier name for it.
 
@@ -31,7 +31,7 @@ resource "acxd_context_variable" "customer_id" {
   # for, and the attribute is Computed, so letting the server assign it avoids a permanent diff.
 }
 
-# A flag the agent owns: with this set, an external caller cannot overwrite the value mid-session.
+# A flag the application owns: with this set, an external caller cannot overwrite the value mid-session.
 resource "acxd_context_variable" "greeted" {
   name                           = "greeted"
   schema_json                    = jsonencode({ type = "boolean" })
@@ -48,7 +48,7 @@ resource "acxd_context_variable" "greeted" {
 
 ### Optional
 
-- `disallow_external_modification` (Boolean) When true, only the agent may modify the value (not an external caller).
+- `disallow_external_modification` (Boolean) When true, only the application may modify the value (not an external caller).
 - `fields_json` (String, Sensitive, Deprecated) **Deprecated** — use the typed attributes. Remaining fields as a raw JSON object, merged into the request body. Marked sensitive: a free-form blob may carry anything.
 - `schema_json` (String) JSON Schema for the value, e.g. `jsonencode({ type = "string" })`. Free-form: the SDK models this as an open document.
 - `type` (String) Variable type as the service reports it (e.g. `text`). Server-assigned when omitted.

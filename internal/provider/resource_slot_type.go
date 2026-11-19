@@ -119,7 +119,7 @@ func (r *slotTypeResource) Create(ctx context.Context, req resource.CreateReques
 	}
 	c := scopedClient(r.c, m.WorkspaceID)
 	// Slot-type creates fail under concurrent creates the same way flows do, so they share one mutex
-	// with them — the failure is NOT per-collection. Found by applying a 9-resource agent without
+	// with them — the failure is NOT per-collection. Found by applying a 9-resource application without
 	// `-parallelism=1` after serializing only flows: it then failed on `slots items` instead.
 	// A failed slot-type create leaves nothing behind (after every concurrent-modification 409 the id
 	// read 404), so it needs none of the check-and-cleanup acxd_flow does (createFlowOnce).

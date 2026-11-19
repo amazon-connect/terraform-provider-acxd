@@ -29,7 +29,7 @@ Note the response speaks the service's internal vocabulary: `modifiedIntents` ar
 # mean the application can serve traffic. Only the console's Publish action performs
 # cross-resource validation.
 data "acxd_application_build_diff" "candidate" {
-  application_id = acxd_application.agent.id
+  application_id = acxd_application.assistant.id
 
   # The candidate, and whatever is deployed today. Order matters: swapping these reports
   # the inverse change set (an attached flow becomes a detached one).
@@ -40,7 +40,7 @@ data "acxd_application_build_diff" "candidate" {
 # Refuse a no-op promotion. `has_changes` is the service's own answer, not an inference:
 # comparing a build against itself returns every change list empty.
 resource "acxd_application_deployment" "production" {
-  application_id = acxd_application.agent.id
+  application_id = acxd_application.assistant.id
   build_id       = acxd_application_build.candidate.build_id
   environment    = "production"
   language_codes = ["en-US"]
@@ -72,7 +72,7 @@ output "build_diff" {
 
 ### Required
 
-- `application_id` (String) Application that owns both builds (e.g. `acxd_application.agent.id`).
+- `application_id` (String) Application that owns both builds (e.g. `acxd_application.assistant.id`).
 
 **The service does not validate this value.** A nonexistent application id returns `200` with the diff of the two builds anyway — verified byte-identical to the correct call — because the diff resolves from the build ids alone. So a typo here is not caught, and this attribute should be read as addressing rather than as a guarantee that both builds belong to one application. Access is scoped by `workspace_id`, which *is* enforced.
 - `build_id` (String) The **candidate** build — usually `acxd_application_build.v.build_id`.

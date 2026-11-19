@@ -3,12 +3,12 @@
 page_title: "acxd_application Resource - acxd"
 subcategory: ""
 description: |-
-  An ACXD application (the agent). Attaches flows and sets default flows.
+  An ACXD conversational application. Attaches flows and sets default flows.
 ---
 
 # acxd_application (Resource)
 
-An ACXD application (the agent). Attaches flows and sets default flows.
+An ACXD conversational application. Attaches flows and sets default flows.
 
 ## Example Usage
 
@@ -16,7 +16,7 @@ An ACXD application (the agent). Attaches flows and sets default flows.
 # Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved.
 # SPDX-License-Identifier: Apache-2.0
 
-# The application IS the agent: it attaches flows and binds the built-in conversation triggers.
+# The application is the top-level object: it attaches flows and binds the built-in conversation triggers.
 # One flow is inlined so the snippet is copy-pasteable, since every trigger below names a flow id.
 #
 # Exactly one of `settings` or the deprecated `settings_json` must be set (the SDK requires
@@ -52,11 +52,11 @@ resource "acxd_flow" "welcome" {
 }
 
 resource "acxd_application" "insurance" {
-  name = "insurance-agent"
+  name = "insurance-assistant"
 
   # ASCII only: an em dash or an accent here fails with "description is not in the expected
   # format." and no indication of which character was at fault.
-  description = "Insurance policy and claims agent"
+  description = "Insurance policy and claims assistant"
 
   flow_ids = [acxd_flow.welcome.flow_id]
 
@@ -66,7 +66,7 @@ resource "acxd_application" "insurance" {
 
     # The provider keys these on the wire with the prefix the target stage actually accepts
     # (live workspaces use `ACXD.`; only the legacy beta gateway used `NLX.`). That matters because the service accepts an
-    # unrecognized key silently, so a wrong prefix yields an agent that never greets anybody
+    # unrecognized key silently, so a wrong prefix yields an application that never greets anybody
     # rather than an error; `key_prefix` is the escape hatch if your workspace agrees with
     # neither convention.
     default_flows = {
@@ -284,6 +284,6 @@ terraform import acxd_application.insurance db4221ff-7176-48bc-881b-dd938884c25c
 # `name` and `description`: `settings` and `flow_ids` cannot be read from it.
 #
 # So the first plan after import shows your `settings` and `flow_ids` as additions, and applying
-# it PATCHes exactly what your configuration declares onto the live agent. Make the configuration
+# it PATCHes exactly what your configuration declares onto the live application. Make the configuration
 # match what is deployed before that apply, or it will detach flows nobody asked it to.
 ```

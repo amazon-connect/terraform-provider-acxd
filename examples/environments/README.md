@@ -1,4 +1,4 @@
-# One agent, four environments, one configuration
+# One application, four environments, one configuration
 
 ```sh
 cp dev.tfvars.example dev.tfvars
@@ -41,7 +41,7 @@ two lines.
 
 | File | Why |
 |---|---|
-| `main.tf` | The agent. Identical in every environment |
+| `main.tf` | The application. Identical in every environment |
 | `variables.tf` | Everything that differs, and nothing else |
 | `flows/authenticate.json` | The promoted artifact. Byte-identical across environments. It is a stand-in: it asks for a customer id and verifies nothing. A real authentication flow verifies the caller, for example through a data request, before it reveals any account data |
 | `dev.tfvars.example`, `prod.tfvars.example` | Copy to `.tfvars` and fill in. `*.tfvars` is gitignored here because those files routinely hold secrets |
@@ -86,7 +86,7 @@ configuration looks correctly applied.
 
 **A `check` block catches what the build gate cannot.** `acxd_application_build` validates references
 only when a build is cut, so deleting or renaming a context variable without touching a flow changes
-no hash, cuts no build, and silently invalidates the deployed agent. `data.acxd_application_preflight`
+no hash, cuts no build, and silently invalidates the deployed application. `data.acxd_application_preflight`
 in a `check` runs on every plan instead. It costs API calls — roughly one `GET` per flow plus three
 listings — which is why it is opt-in rather than wired into every refresh.
 

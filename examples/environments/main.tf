@@ -1,13 +1,13 @@
 # Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved.
 # SPDX-License-Identifier: Apache-2.0
 
-# One agent, four environments, one configuration.
+# One application, four environments, one configuration.
 #
 #   terraform apply -var-file=dev.tfvars
 #   terraform apply -var-file=prod.tfvars
 #
 # THE IDEA. Every resource in this provider takes its own `workspace_id`, so an environment is
-# selected by a variable rather than by a provider alias. The agent's substance — the flow graphs —
+# selected by a variable rather than by a provider alias. The application's substance — the flow graphs —
 # lives in `flows/*.json` and is read with `file()`, so it is byte-identical in every environment:
 # what gets promoted is a file, not a copy-paste. The only things that differ are in variables.tf.
 #
@@ -84,7 +84,7 @@ resource "acxd_data_request" "get_policy" {
 
     # BOTH keys are set every time. The Test-widget Simulator calls `development`, so an empty
     # development environment makes every call a silent no-op — the kind of failure that looks like
-    # a broken agent rather than a missing URL. In non-production environments both point at the
+    # a broken application rather than a missing URL. In non-production environments both point at the
     # same non-production backend, which is what `local.webhook_env` resolves.
     environments = {
       development = {
@@ -160,7 +160,7 @@ resource "acxd_knowledge_base_article" "comprehensive" {
 resource "acxd_application" "insurance" {
   workspace_id = local.workspace_id
   name         = "${local.name_prefix}-insurance"
-  description  = "Insurance claims & policy agent (${var.environment})"
+  description  = "Insurance claims & policy assistant (${var.environment})"
   flow_ids     = [acxd_flow.authenticate.flow_id]
 
   # The typed block, not the deprecated `settings_json`. Typing it is what makes `flow_id` and
@@ -214,11 +214,11 @@ resource "acxd_application_deployment" "env" {
   }
 }
 
-# --- Continuous check: do the agent's references still resolve? --------------
+# --- Continuous check: do the application's references still resolve? --------------
 #
 # The build resource runs these checks only when a build is CUT. Deleting or renaming a context
 # variable without touching a flow changes no hash, cuts no build, and silently invalidates the
-# deployed agent. A `check` block runs on every plan, which is what closes that gap.
+# deployed application. A `check` block runs on every plan, which is what closes that gap.
 #
 # Two reasons it is a `check` and not a `precondition`. It reports on the WORLD rather than the
 # configuration, so it should warn and not block; and Terraform downgrades everything inside a
@@ -232,14 +232,14 @@ resource "acxd_application_deployment" "env" {
 #   infrastructure    listings) and a failed assertion prints as a WARNING, not an error.
 # That is why a `plan` with a placeholder token still works in CI.
 check "agent_references_resolve" {
-  data "acxd_application_preflight" "agent" {
+  data "acxd_application_preflight" "assistant" {
     workspace_id   = local.workspace_id
     application_id = acxd_application.insurance.id
   }
 
   assert {
-    condition     = data.acxd_application_preflight.agent.ok
-    error_message = "${var.environment}: ${data.acxd_application_preflight.agent.summary}"
+    condition     = data.acxd_application_preflight.assistant.ok
+    error_message = "${var.environment}: ${data.acxd_application_preflight.assistant.summary}"
   }
 }
 

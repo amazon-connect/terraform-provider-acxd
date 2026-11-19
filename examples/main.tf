@@ -1,7 +1,7 @@
 # Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved.
 # SPDX-License-Identifier: Apache-2.0
 
-# An insurance claims and policy agent: data request, flow, slot type, knowledge base plus an
+# An insurance claims and policy application: data request, flow, slot type, knowledge base plus an
 # article, application, build and deployment. `terraform plan` from empty state reports 8 to add.
 #
 # Nothing here names an account, a region or a workspace — all three come from the environment:
@@ -137,7 +137,7 @@ resource "acxd_knowledge_base_article" "comprehensive" {
 # --- Application -------------------------------------------------------------
 resource "acxd_application" "insurance" {
   name        = "example-insurance"
-  description = "Insurance claims & policy agent"
+  description = "Insurance claims & policy assistant"
   flow_ids    = [acxd_flow.authenticate.flow_id]
 
   # The typed block, not the deprecated `settings_json`. The point of typing it is

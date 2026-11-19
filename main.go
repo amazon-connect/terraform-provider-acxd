@@ -1,7 +1,7 @@
 // Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved.
 // SPDX-License-Identifier: Apache-2.0
 
-// terraform-provider-acxd — a Terraform provider for the Amazon Connect ACXD Platform SDK.
+// terraform-provider-acxd — a Terraform provider for the Agentic CX designer (ACXD) SDK.
 //
 // 21 resources and 21 data sources covering the control-plane surface: workspaces, applications and
 // their builds and deployments, flows, slot types, data requests, knowledge bases and their articles,

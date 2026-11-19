@@ -242,7 +242,7 @@ func validateFlowGraph(nodesJSON string, declaredSlotTypes map[string]bool, untr
 	// GenerativeJourneyTool.timeoutMs is @range(min: 1, max: 30000) in the SDK model, and the
 	// runtime applies it to dataRequest, flow and knowledgeBase tools. A WARNING,
 	// because this is the model's range rather than one measured against the service, and this file only
-	// errors on structural certainties. The field's placement on the tool is live-verified: the agent in
+	// errors on structural certainties. The field's placement on the tool is live-verified: the application in
 	// testdata/preflight/journey_tools_agent.json sets `timeoutMs: 8000` on its dataRequest tool.
 	for _, id := range sortedKeys(nodes) {
 		for i, tool := range journeyTools(nodes[id]) {

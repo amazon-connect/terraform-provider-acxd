@@ -79,7 +79,7 @@ func (r *buildResource) Schema(_ context.Context, _ resource.SchemaRequest, resp
 			"id":       schema.StringAttribute{Computed: true, MarkdownDescription: "Same as `build_id` — the UUID CreateApplicationBuild assigned."},
 			"application_id": schema.StringAttribute{
 				Required:            true,
-				MarkdownDescription: "Application this build is cut from (e.g. `acxd_application.agent.id`). Changing it replaces the build: builds are addressed under one application and cannot be moved.",
+				MarkdownDescription: "Application this build is cut from (e.g. `acxd_application.assistant.id`). Changing it replaces the build: builds are addressed under one application and cannot be moved.",
 				PlanModifiers:       []planmodifier.String{stringplanmodifier.RequiresReplace()},
 			},
 			"version": schema.StringAttribute{
@@ -128,7 +128,7 @@ func (r *buildResource) Schema(_ context.Context, _ resource.SchemaRequest, resp
 			"language_settings": buildLanguageSettingsAttribute("Omit both this and `language_codes` to build the application's full configured set."),
 			"content_hash": schema.StringAttribute{
 				Required: true,
-				MarkdownDescription: "**Hash everything the agent depends on, not just its flows.** The " +
+				MarkdownDescription: "**Hash everything the application depends on, not just its flows.** The " +
 					"pre-flight below only runs when a build is cut, so a change that breaks a reference " +
 					"*without* changing a flow — renaming or deleting a context variable, a data request, a " +
 					"knowledge base — cuts no build, runs no check, and silently invalidates the build that " +

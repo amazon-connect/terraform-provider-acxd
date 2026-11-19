@@ -4,7 +4,7 @@
 # Reads ONE workspace. Prefer this over filtering data.acxd_workspaces: the plural
 # lists every workspace the key can reach — 53 on the instance tested, most created
 # by other people — and names are not unique. Here a duplicate name is an ERROR, because
-# silently picking one could deploy an agent into a colleague's workspace.
+# silently picking one could deploy an application into a colleague's workspace.
 data "acxd_workspace" "insurance" {
   name = "example-insurance"
 }

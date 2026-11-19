@@ -1,10 +1,10 @@
 # Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved.
 # SPDX-License-Identifier: Apache-2.0
 
-# The same insurance agent, complete: 41 resources including 10 flows, 6 slot types, 7 data
+# The same insurance application, complete: 41 resources including 10 flows, 6 slot types, 7 data
 # requests, a knowledge base with 10 articles, and a build and two deployments.
 #
-# Every name is prefixed, so this can be applied alongside an existing agent without colliding.
+# Every name is prefixed, so this can be applied alongside an existing application without colliding.
 # Needs ACXD_REGION, ACXD_SDK_API_TOKEN, ACXD_WORKSPACE_ID and TF_VAR_webhook_shared_secret.
 # `terraform plan` reports 41 to add.
 
@@ -24,7 +24,7 @@ variable "webhook_shared_secret" {
 }
 
 # --- context variables -------------------------------------------------------
-# Flows that reference `{Context.*}` need these to exist, or the agent builds successfully and
+# Flows that reference `{Context.*}` need these to exist, or the application builds successfully and
 # then fails to publish.
 #
 # The typed `type` / `schema_json` attributes, not the deprecated `fields_json`, which goes away at
@@ -385,7 +385,7 @@ EOT
 
 resource "acxd_application" "insurance" {
   name        = "example-insurance-tf-e2e"
-  description = "Insurance Claims & Policy agent (Terraform-managed, complete parity)."
+  description = "Insurance Claims & Policy assistant (Terraform-managed, complete parity)."
   flow_ids    = [acxd_flow.tfpExampleAuthenticateUser.flow_id, acxd_flow.tfpExampleMainMenu.flow_id, acxd_flow.tfpExampleBillingInquiry.flow_id, acxd_flow.tfpExampleRequestQuote.flow_id, acxd_flow.tfpExampleFileClaim.flow_id, acxd_flow.tfpExampleClaimStatus.flow_id, acxd_flow.tfpExamplePolicyDetails.flow_id, acxd_flow.tfpExampleKnowledgeLookup.flow_id, acxd_flow.tfpExampleEscalate.flow_id, acxd_flow.tfpExampleEndConversation.flow_id]
   # FULL live settings (incl. languageSettings — required by the I18N build workflow)
   settings_json = <<-EOT

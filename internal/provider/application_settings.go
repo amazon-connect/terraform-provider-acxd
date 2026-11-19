@@ -27,7 +27,7 @@ import (
 // (enforced in applicationResource.ValidateConfig), and both are funneled through the
 // single builder settingsPayload → there is exactly ONE code path that produces the
 // request's `settings` object. application_settings_test.go asserts the two front doors
-// emit BYTE-IDENTICAL bodies, which is what makes the migration safe for the live agent.
+// emit BYTE-IDENTICAL bodies, which is what makes the migration safe for the live application.
 
 // ---------------------------------------------------------------------------
 // The defaultFlows key-prefix landmine
@@ -37,9 +37,9 @@ import (
 //
 // THE LANDMINE: the Smithy model declares these keys as @jsonName("NLX.Welcome") …, but live
 // workspaces use "ACXD.Welcome" / "ACXD.Fallback" / "ACXD.Unknown" — verified against the deployed
-// example-insurance agent's own `settings`. Only the legacy beta gateway wanted "NLX.*". The service
+// example-insurance application's own `settings`. Only the legacy beta gateway wanted "NLX.*". The service
 // accepts unknown keys SILENTLY, so following the model here would produce an application whose
-// default flows never bind: no error, just an agent that never greets anybody.
+// default flows never bind: no error, just an application that never greets anybody.
 const (
 	defaultFlowPrefixACXD = "ACXD." // every live workspace observed
 	defaultFlowPrefixNLX  = "NLX."  // legacy beta gateway, and the Smithy model's @jsonName
@@ -654,10 +654,10 @@ func putStringList(out map[string]any, key string, vs []types.String) {
 // 1. `terraform import` produced state written in the form the documentation tells you not to use.
 // 2. A config using the typed block then swapped one for the other on its first plan — and that swap
 // REPLACES THE BUILD AND THE DEPLOYMENT, because both key off the application's settings. So
-// adopting a live agent would have redeployed it. TestAccApplication_typedSettingsConverges has
+// adopting a live application would have redeployed it. TestAccApplication_typedSettingsConverges has
 // asserted `settings_json` stays absent for exactly this reason since before import was tested.
 //
-// Import is the main adoption path for an existing agent, so it has to land in the recommended form.
+// Import is the main adoption path for an existing application, so it has to land in the recommended form.
 // Found by adding an import step to that same test.
 //
 // ONLY SET WHAT THE SERVER SENT. Every field stays null unless present in the response, because a

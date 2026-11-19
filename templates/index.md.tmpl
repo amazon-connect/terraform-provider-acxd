@@ -2,15 +2,15 @@
 page_title: "terraform-provider-acxd"
 subcategory: ""
 description: |-
-  Manage Amazon Connect ACXD (Agentic CX Designer) conversational agents — flows, data requests, slot types, knowledge bases, applications, builds, and deployments — as Terraform resources.
+  Manage Agentic CX designer (ACXD) conversational applications in Amazon Connect Customer — flows, data requests, slot types, knowledge bases, applications, builds, and deployments — as Terraform resources.
 ---
 
 # terraform-provider-acxd
 
-This provider manages resources in the **Amazon Connect ACXD Platform SDK**
-(*Agentic CX Designer*, formerly NLX): conversation flows, data requests, slot
+This provider manages resources in the **Agentic CX designer (ACXD) SDK** in Amazon
+Connect Customer (formerly NLX): conversation flows, data requests, slot
 types, knowledge bases and the articles inside them, guardrails, modalities,
-secrets, roles and programmatic users — plus the **application** (agent) that ties
+secrets, roles and programmatic users — plus the **application** that ties
 them together and the build, deployment and publication steps that push it live.
 
 It also manages **live sync scripts**, which the console calls *Journeys*: steps
@@ -18,7 +18,7 @@ fired by events in a customer's browser rather than by a conversation turn, with
 their own builds and deployments.
 
 ~> **The provider validates references earlier than the service does.** A build reaching
-`BUILT` does not mean an agent can serve — reference validation happens at Publish
+`BUILT` does not mean an application can serve — reference validation happens at Publish
 time in the current SDK. So `acxd_flow` checks its own graph at plan time,
 and `acxd_application_build` runs a cross-resource pre-flight before cutting a
 build, refusing to build on a context variable, data request, knowledge base or
@@ -360,8 +360,8 @@ apply.
   A build is triggered by changing `content_hash`; a deployment is re-pointed by
   changing `build_id`.
 
-- **A successful build and deployment does not mean the agent is valid.** The
-  service accepts structurally incomplete agents — for example unresolved
+- **A successful build and deployment does not mean the application is valid.** The
+  service accepts structurally incomplete applications — for example unresolved
   `{Context.*}` references. Only the ACXD console's *Publish* validator catches
   those. Check publish status after a first apply.
 

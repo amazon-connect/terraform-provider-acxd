@@ -128,7 +128,7 @@ func (r *deploymentResource) Schema(_ context.Context, _ resource.SchemaRequest,
 			"id":           schema.StringAttribute{Computed: true, MarkdownDescription: "Server deployment id (UUID)."},
 			"application_id": schema.StringAttribute{
 				Required:            true,
-				MarkdownDescription: "Application that owns the deployment (e.g. `acxd_application.agent.id`). ForceNew: the deployment record lives under one application and its API path needs both halves.",
+				MarkdownDescription: "Application that owns the deployment (e.g. `acxd_application.assistant.id`). ForceNew: the deployment record lives under one application and its API path needs both halves.",
 				PlanModifiers:       []planmodifier.String{stringplanmodifier.RequiresReplace()},
 			},
 			// build_id carries NO plan-time validator, and that is the audited answer, not an

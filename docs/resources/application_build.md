@@ -60,8 +60,8 @@ resource "acxd_flow" "welcome" {
 }
 
 resource "acxd_application" "insurance" {
-  name        = "insurance-agent"
-  description = "Insurance policy and claims agent" # ASCII only
+  name        = "insurance-assistant"
+  description = "Insurance policy and claims assistant" # ASCII only
   flow_ids    = [acxd_flow.welcome.flow_id]
 
   settings = {
@@ -95,7 +95,7 @@ resource "acxd_application_build" "v" {
   }))
 
   # Create polls GetApplicationBuild until BUILT or FAILED. Build time scales with the number of
-  # flows, and exceeding the deadline fails the apply, so a large agent wants more than the 5m
+  # flows, and exceeding the deadline fails the apply, so a large application wants more than the 5m
   # default.
   timeouts = { create = "20m" }
 }
@@ -106,8 +106,8 @@ resource "acxd_application_build" "v" {
 
 ### Required
 
-- `application_id` (String) Application this build is cut from (e.g. `acxd_application.agent.id`). Changing it replaces the build: builds are addressed under one application and cannot be moved.
-- `content_hash` (String) **Hash everything the agent depends on, not just its flows.** The pre-flight below only runs when a build is cut, so a change that breaks a reference *without* changing a flow — renaming or deleting a context variable, a data request, a knowledge base — cuts no build, runs no check, and silently invalidates the build that is already deployed. Include the referenced resources in the hash and that becomes a caught error instead.
+- `application_id` (String) Application this build is cut from (e.g. `acxd_application.assistant.id`). Changing it replaces the build: builds are addressed under one application and cannot be moved.
+- `content_hash` (String) **Hash everything the application depends on, not just its flows.** The pre-flight below only runs when a build is cut, so a change that breaks a reference *without* changing a flow — renaming or deleting a context variable, a data request, a knowledge base — cuts no build, runs no check, and silently invalidates the build that is already deployed. Include the referenced resources in the hash and that becomes a caught error instead.
 
 Hash of the application's flows and config — the trigger that decides when a new build is cut.
 
@@ -125,7 +125,7 @@ It is a Terraform-side value the service never stores, so it cannot be recovered
 The pre-flight checks the application's flows for references that resolve to nothing — a context variable that was never created, a data-request field the request does not declare, a knowledge base referenced by name instead of id, a redirect to an unattached flow. **The service checks none of this**: it returns `BUILT` either way, and the console's Publish action is what rejects the application later.
 
 Set this only when the pre-flight is wrong. It reports what it skipped, so a skipped build is visible rather than silent.
-- `timeouts` (Attributes) Operation timeouts. Raise `create` for a large agent: a build scales with the number of flows, the default is 5m, and exceeding it fails the apply. (see [below for nested schema](#nestedatt--timeouts))
+- `timeouts` (Attributes) Operation timeouts. Raise `create` for a large application: a build scales with the number of flows, the default is 5m, and exceeding it fails the apply. (see [below for nested schema](#nestedatt--timeouts))
 - `version` (String) Build version label (e.g. v0.1.0), max 16 characters, checked at plan time. Defaults to `v0.0.1` on create. Changing it replaces the build (builds are immutable).
 - `workspace_id` (String) Workspace this resource lives in, sent as `x-workspace-id`. Defaults to the provider's `workspace_id`; set it here to place this resource in a different workspace, which is how one configuration can span several — including a workspace created by `acxd_workspace` **in the same apply**.
 

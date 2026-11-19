@@ -145,7 +145,7 @@ Optional:
 - `headers` (Attributes List) Custom headers sent with the request for every environment. (see [below for nested schema](#nestedatt--webhook--headers))
 - `method` (String) HTTP method: `DELETE`, `GET`, `PATCH`, `POST`, `PUT`.
 - `send_context` (Boolean) Whether ACXD includes conversation context (`acxd_context`) in the request body.
-- `url` (String) Single endpoint URL. Prefer `environments` — external-mode agents need BOTH `production` and `development`.
+- `url` (String) Single endpoint URL. Prefer `environments` — external-mode applications need BOTH `production` and `development`.
 - `version` (Number) Webhook contract version. **The service does not use this value**, so setting it changes nothing on the wire. Kept for compatibility with existing configurations; it is stable in state because Read does not refresh the typed block.
 
 <a id="nestedatt--webhook--environments"></a>
@@ -165,7 +165,7 @@ Required:
 
 Optional:
 
-- `dynamic` (Boolean) Whether the value is resolved at runtime rather than stored. Live agents send `false`.
+- `dynamic` (Boolean) Whether the value is resolved at runtime rather than stored. Live applications send `false`.
 - `required` (Boolean) Whether the request fails without this header.
 - `sensitive` (Boolean) The SDK's own per-header sensitivity flag. Unrelated to Terraform's handling of `value`, which is always treated as sensitive.
 - `value` (String, Sensitive) Header value. **Sensitive** — this is where shared secrets live. Redacted in CLI output but **stored in state in cleartext**; prefer `value_wo`. Set exactly one of the two.
@@ -207,7 +207,7 @@ Required:
 
 Optional:
 
-- `dynamic` (Boolean) Whether the value is resolved at runtime rather than stored. Live agents send `false`.
+- `dynamic` (Boolean) Whether the value is resolved at runtime rather than stored. Live applications send `false`.
 - `required` (Boolean) Whether the request fails without this header.
 - `sensitive` (Boolean) The SDK's own per-header sensitivity flag. Unrelated to Terraform's handling of `value`, which is always treated as sensitive.
 - `value` (String, Sensitive) Header value. **Sensitive** — this is where shared secrets live. Redacted in CLI output but **stored in state in cleartext**; prefer `value_wo`. Set exactly one of the two.

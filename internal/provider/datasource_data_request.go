@@ -19,7 +19,7 @@ import (
 // Two things carry over from the managed resource:
 //
 // - webhook_json is SENSITIVE. `environments.*.headers[]` holds auth material
-// (our own agent puts `x-nlx-shared-secret` there); the leak was
+// (our own application puts `x-nlx-shared-secret` there); the leak was
 // that shared secret sitting in cleartext in terraform.tfstate. A data source
 // writes to state too, so the same marking is required — and here it is the
 // only defense, since a read can't choose not to fetch it.

@@ -1,6 +1,6 @@
 # Contributing
 
-Thanks for helping out. This provider manages live conversational agents, so a
+Thanks for helping out. This provider manages live conversational applications, so a
 couple of the rules below are stricter than the usual Go project's — please read
 [Rules that are not negotiable](#rules-that-are-not-negotiable) before your first
 change.
@@ -174,7 +174,7 @@ changed nothing. Bumping the pin is a deliberate commit that owns the re-render.
 
 Terraform state stores attribute values by name. Renaming an attribute, or
 changing its type, makes existing state unreadable — a practitioner's next `plan`
-can show a destroy-and-recreate of a **live, deployed agent**.
+can show a destroy-and-recreate of a **live, deployed application**.
 
 - **Adding** an optional attribute is fine.
 - **Renaming** or **retyping** one is a breaking change: it requires a major

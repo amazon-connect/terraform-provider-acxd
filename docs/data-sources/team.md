@@ -4,7 +4,7 @@ page_title: "acxd_team Data Source - acxd"
 subcategory: ""
 description: |-
   The caller's team, which is an Amazon Connect instance — team_id is the instance ARN.
-  The containment is team ⊃ workspace ⊃ application (agent). An API key is authorized at team level, not per workspace, which is why one key can reach every workspace on the instance and workspace_id selects a working context rather than a boundary.
+  The containment is team ⊃ workspace ⊃ application. An API key is authorized at team level, not per workspace, which is why one key can reach every workspace on the instance and workspace_id selects a working context rather than a boundary.
   GetTeam takes no arguments — there is one team per credential — so this data source has nothing to look up by. It answers "which Connect instance am I talking to?", which the SDK exposes nowhere else: GET /sdk/workspaces/{id} does not return teamId.
 ---
 
@@ -12,7 +12,7 @@ description: |-
 
 The caller's **team**, which is an Amazon Connect **instance** — `team_id` is the instance ARN.
 
-The containment is `team` ⊃ `workspace` ⊃ `application` (agent). An API key is authorized at team level, not per workspace, which is why one key can reach every workspace on the instance and `workspace_id` selects a working context rather than a boundary.
+The containment is `team` ⊃ `workspace` ⊃ `application`. An API key is authorized at team level, not per workspace, which is why one key can reach every workspace on the instance and `workspace_id` selects a working context rather than a boundary.
 
 `GetTeam` takes no arguments — there is one team per credential — so this data source has nothing to look up by. It answers *"which Connect instance am I talking to?"*, which the SDK exposes nowhere else: `GET /sdk/workspaces/{id}` does not return `teamId`.
 
@@ -24,7 +24,7 @@ The containment is `team` ⊃ `workspace` ⊃ `application` (agent). An API key 
 
 # The caller's team — which is an Amazon Connect **instance**. `team_id` is the instance ARN.
 #
-# The containment is team ⊃ workspace ⊃ application (agent). An API key is authorized at TEAM level,
+# The containment is team ⊃ workspace ⊃ application. An API key is authorized at TEAM level,
 # not per workspace, which is why one key reaches every workspace on the instance and `workspace_id`
 # selects a working context rather than a boundary.
 #

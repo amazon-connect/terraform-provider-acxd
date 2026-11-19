@@ -1,7 +1,7 @@
 // Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved.
 // SPDX-License-Identifier: Apache-2.0
 
-// Package client is a thin HTTP client for the Amazon Connect ACXD Platform SDK.
+// Package client is a thin HTTP client for the Agentic CX designer (ACXD) SDK.
 //
 // It centralizes the two things every resource needs and that the design doc
 // calls out as provider responsibilities:
@@ -498,7 +498,7 @@ func (c *Client) attempt(ctx context.Context, method, path string, payload []byt
 	//
 	// The cap is deliberately far above anything real. The largest legitimate response observed is a
 	// full flow node graph, measured in tens of kilobytes; 64 MiB is three orders of magnitude of
-	// headroom, so it cannot fire on a large-but-honest agent. Reading cap+1 is what makes the
+	// headroom, so it cannot fire on a large-but-honest application. Reading cap+1 is what makes the
 	// overflow detectable rather than a silent truncation that would surface as a JSON parse error
 	// naming the wrong problem.
 	raw, err := io.ReadAll(io.LimitReader(resp.Body, maxResponseBytes+1))

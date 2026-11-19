@@ -10,30 +10,30 @@ package provider
 // `acxd_application_build` only runs when a build is CUT. Renaming or deleting a context variable
 // without touching a flow changes no flow, so `content_hash` does not change, so no build is cut, so
 // nothing is checked — and the build already deployed silently stops being valid. Measured exactly that
-// way on a ten-resource agent: the variable was replaced, no build followed, and no diagnostic appeared
+// way on a ten-resource application: the variable was replaced, no build followed, and no diagnostic appeared
 // anywhere.
 //
 // A build resource cannot fix that. Terraform only asks it to act when its own attributes change. What
 // CAN run every time is a data source, which is read on every plan and refresh:
 //
-//	data "acxd_application_preflight" "agent" {
-//	  application_id = acxd_application.agent.id
+//	data "acxd_application_preflight" "assistant" {
+//	  application_id = acxd_application.assistant.id
 //	}
 //
 //	check "agent_references_resolve" {
 //	  assert {
-//	    condition     = data.acxd_application_preflight.agent.ok
-//	    error_message = data.acxd_application_preflight.agent.summary
+//	    condition     = data.acxd_application_preflight.assistant.ok
+//	    error_message = data.acxd_application_preflight.assistant.summary
 //	  }
 //	}
 //
 // A `check` block warns without blocking, which is the right severity for something that reports on the
 // world rather than on the configuration — and it surfaces on `plan`, so the problem is visible before
-// anyone wonders why the agent stopped answering.
+// anyone wonders why the application stopped answering.
 //
 // COSTS API CALLS ON EVERY PLAN, which is why it is a data source a caller adds rather than something
 // wired into every build's Read. Reading one application means a GET per attached flow plus a GET per
-// data request plus three LISTs — around twenty calls for a ten-flow agent. Opting in makes that the
+// data request plus three LISTs — around twenty calls for a ten-flow application. Opting in makes that the
 // caller's choice; making it implicit would tax every plan whether or not anyone wanted the check.
 //
 // NEVER FAILS THE READ. Findings are DATA, not diagnostics: `ok` and `findings` are attributes, so a
@@ -87,13 +87,13 @@ func (d *preflightDataSource) Schema(_ context.Context, _ datasource.SchemaReque
 			"a context variable without touching a flow and no build follows, so nothing is checked while " +
 			"the deployed build quietly stops being valid. This is what closes that:\n\n" +
 			"```terraform\n" +
-			"data \"acxd_application_preflight\" \"agent\" {\n" +
-			"  application_id = acxd_application.agent.id\n" +
+			"data \"acxd_application_preflight\" \"assistant\" {\n" +
+			"  application_id = acxd_application.assistant.id\n" +
 			"}\n\n" +
 			"check \"agent_references_resolve\" {\n" +
 			"  assert {\n" +
-			"    condition     = data.acxd_application_preflight.agent.ok\n" +
-			"    error_message = data.acxd_application_preflight.agent.summary\n" +
+			"    condition     = data.acxd_application_preflight.assistant.ok\n" +
+			"    error_message = data.acxd_application_preflight.assistant.summary\n" +
 			"  }\n" +
 			"}\n```\n\n" +
 			"**Two limits worth knowing before adopting it.**\n\n" +
@@ -112,7 +112,7 @@ func (d *preflightDataSource) Schema(_ context.Context, _ datasource.SchemaReque
 			"*It costs API calls on every plan.* One `GET` for the application, one per attached flow, three " +
 			"listings, and one `GET` per data request — the listing does not carry `responseSchema`, which " +
 			"the field check needs. **Measured at ~21 calls and ~7 seconds** for a 10-flow, " +
-			"7-data-request agent. That is why this is an opt-in data source rather than something wired " +
+			"7-data-request application. That is why this is an opt-in data source rather than something wired " +
 			"into every build\u0027s refresh, which would tax every plan whether or not you wanted the check.",
 		Attributes: map[string]schema.Attribute{
 			"workspace_id": workspaceIDDataSourceAttribute(),
@@ -122,7 +122,7 @@ func (d *preflightDataSource) Schema(_ context.Context, _ datasource.SchemaReque
 			},
 			"application_id": schema.StringAttribute{
 				Required:            true,
-				MarkdownDescription: "Application to check (e.g. `acxd_application.agent.id`).",
+				MarkdownDescription: "Application to check (e.g. `acxd_application.assistant.id`).",
 			},
 			"ok": schema.BoolAttribute{
 				Computed: true,

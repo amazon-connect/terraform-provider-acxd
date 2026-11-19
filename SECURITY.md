@@ -22,7 +22,7 @@ so that you can review it before adopting it.
 ## What it is
 
 A Terraform provider: a binary Terraform launches as a local subprocess and speaks to over gRPC on
-a local socket (HashiCorp go-plugin). It makes outbound HTTPS calls to one Amazon Connect ACXD SDK endpoint. It is not a
+a local socket (HashiCorp go-plugin). It makes outbound HTTPS calls to one Agentic CX designer (ACXD) SDK endpoint. It is not a
 service, listens on no port a user configures, and accepts no inbound network connection.
 
 ## Credentials
@@ -167,7 +167,7 @@ rather than resolving silently.
    everyone.
 3. **Know that `workspace_id` is the only thing separating you from a colleague's workspace.**
    Authorization is at the **team** level: your token can write to every workspace on the Connect
-   instance. A typo in `workspace_id` is a successful apply into somebody else's agent, not an error.
+   instance. A typo in `workspace_id` is a successful apply into somebody else's application, not an error.
    Pin the value in a tfvars file or a variable default rather than retyping it.
 4. **Apply to production from a pipeline with an approval gate, not from a laptop.** The token does
    not expire, so a pipeline can hold it as a stored secret. Because a token reaches every workspace,

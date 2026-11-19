@@ -13,7 +13,7 @@ resource "acxd_context_variable" "customer_id" {
   # for, and the attribute is Computed, so letting the server assign it avoids a permanent diff.
 }
 
-# A flag the agent owns: with this set, an external caller cannot overwrite the value mid-session.
+# A flag the application owns: with this set, an external caller cannot overwrite the value mid-session.
 resource "acxd_context_variable" "greeted" {
   name                           = "greeted"
   schema_json                    = jsonencode({ type = "boolean" })

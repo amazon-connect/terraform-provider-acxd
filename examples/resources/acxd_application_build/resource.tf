@@ -45,8 +45,8 @@ resource "acxd_flow" "welcome" {
 }
 
 resource "acxd_application" "insurance" {
-  name        = "insurance-agent"
-  description = "Insurance policy and claims agent" # ASCII only
+  name        = "insurance-assistant"
+  description = "Insurance policy and claims assistant" # ASCII only
   flow_ids    = [acxd_flow.welcome.flow_id]
 
   settings = {
@@ -80,7 +80,7 @@ resource "acxd_application_build" "v" {
   }))
 
   # Create polls GetApplicationBuild until BUILT or FAILED. Build time scales with the number of
-  # flows, and exceeding the deadline fails the apply, so a large agent wants more than the 5m
+  # flows, and exceeding the deadline fails the apply, so a large application wants more than the 5m
   # default.
   timeouts = { create = "20m" }
 }

@@ -7,8 +7,8 @@ data "acxd_guardrail" "pii" {
   name = "PII Masking"
 }
 
-resource "acxd_application" "agent" {
-  name = "tf-agent"
+resource "acxd_application" "assistant" {
+  name = "tf-assistant"
   settings = {
     language_codes = ["en-US"]
     guardrails     = [data.acxd_guardrail.pii.id]

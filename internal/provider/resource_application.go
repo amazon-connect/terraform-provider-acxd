@@ -21,7 +21,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-log/tflog"
 )
 
-// applicationResource manages an ACXD application: the top-level agent that
+// applicationResource manages an ACXD application: the top-level object that
 // attaches flows and sets default flows.
 //
 // settings_json is passed through as an opaque JSON object so the PoC covers the
@@ -56,7 +56,7 @@ func (r *applicationResource) Metadata(_ context.Context, req resource.MetadataR
 
 func (r *applicationResource) Schema(_ context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
 	resp.Schema = schema.Schema{
-		MarkdownDescription: "An ACXD application (the agent). Attaches flows and sets default flows.",
+		MarkdownDescription: "An ACXD conversational application. Attaches flows and sets default flows.",
 		Attributes: map[string]schema.Attribute{
 			"workspace_id": workspaceIDAttribute(),
 			"id": schema.StringAttribute{
@@ -146,7 +146,7 @@ func (r *applicationResource) ValidateConfig(ctx context.Context, req resource.V
 // and Terraform's type conversion drops them as extra object attributes. It does not warn. It does
 // not fail `terraform validate`. The provider never sees them: by the time Config.Get runs, the keys
 // are gone and every trigger is null. The service then accepts an application with no default flows,
-// nothing validates references (builds and deploys do not check), and the result is an agent that never greets anybody.
+// nothing validates references (builds and deploys do not check), and the result is an application that never greets anybody.
 //
 // That is exactly what happened to examples/lifecycle, which configured two default flows, sent
 // none, and still built and deployed clean. It was only caught by diffing a plan's rendered
@@ -338,7 +338,7 @@ func (r *applicationResource) refreshFlowIDs(m *applicationModel, body map[strin
 	if !ok {
 		// `flows` is @required on the Application shape, so an absent key means a malformed
 		// or summary response — not "zero flows attached". Zeroing state here would plan a
-		// destructive detach of every flow on the live agent.
+		// destructive detach of every flow on the live application.
 		return
 	}
 	server := make(map[string]bool, len(flows))
@@ -592,7 +592,7 @@ func applyReadSettings(m *applicationModel, serverSettings any) {
 		// This branch used to set `settings_json`, so `terraform import` produced state in the form the
 		// documentation tells you not to use — and a config using the typed block then swapped one for
 		// the other on its first plan, which makes `id` "known after apply" and CASCADES INTO REPLACING
-		// THE BUILD AND THE DEPLOYMENT. Importing a live agent would have redeployed it. That cascade is
+		// THE BUILD AND THE DEPLOYMENT. Importing a live application would have redeployed it. That cascade is
 		// the same one the comment above this switch describes; the import branch was walking straight
 		// into it.
 		//

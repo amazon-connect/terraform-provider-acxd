@@ -14,13 +14,13 @@ package provider
 // That placement is also where the failure belongs. `CreateApplicationBuild` reaches `BUILT` for an
 // application the console's Publish then rejects — measured: an unresolved `{Context.*}` builds fine and
 // the build response carries no warning of any kind, 279 bytes of pure metadata. So a build is exactly
-// the moment a caller believes their agent works, and exactly the moment nothing tells them otherwise.
+// the moment a caller believes their application works, and exactly the moment nothing tells them otherwise.
 //
 // THE FIVE CHECKS ARE THE FIVE KNOWN FAILURE MODES: build and deploy do not validate references, so
 // these are checked here. Three of the five need the
 // workspace and are here; the other two are flow-local and live in flow_validate.go.
 //
-// EVERY REFERENCE FORM BELOW WAS READ OFF A LIVE, WORKING AGENT — ten flows, 67 nodes — because the node
+// EVERY REFERENCE FORM BELOW WAS READ OFF A LIVE, WORKING APPLICATION — ten flows, 67 nodes — because the node
 // graph is an untyped Document and the model describes none of this:
 //
 //	{NAME:NLX.Context}                     read a context variable
@@ -31,9 +31,9 @@ package provider
 //	metadata.redirect.intentId (type flow) redirect to another flow
 //	{System.X:NLX.System}                  a system token — never a resource, always skipped
 //
-// EXCEPT GENERATIVE JOURNEY TOOLS, which the insurance agent does not use (its one journey has
+// EXCEPT GENERATIVE JOURNEY TOOLS, which the insurance application does not use (its one journey has
 // `tools: []`). Their forms come from the SDK model — GenerativeJourneyTool in flows.smithy — and the
-// `dataRequest` one is confirmed by a second live agent that calls a flow-module data request as a
+// `dataRequest` one is confirmed by a second live application that calls a flow-module data request as a
 // tool (testdata/preflight/journey_tools_agent.json, captured 2026-10-30):
 //
 //	metadata.generativeJourney.tools[]     {type, dataRequest, flowId, knowledgeBaseId, timeoutMs, ...}
@@ -57,7 +57,7 @@ package provider
 //
 // FALSE POSITIVES ARE THE FAILURE MODE THAT MATTERS HERE, because this gate blocks a build. The rules
 // are inferred from observed data, so the regression test that matters most asserts SILENCE on the real
-// insurance agent: ten flows that build, deploy and serve. A validator that fails a working agent is
+// insurance application: ten flows that build, deploy and serve. A validator that fails a working application is
 // worse than the missing validation it replaces, and would be switched off within a day.
 
 import (

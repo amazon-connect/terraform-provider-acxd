@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: Apache-2.0
 
 # Flows reference context variables as {Context.<name>}, and an application BUILD
-# validates those references — so a missing one makes the whole agent structurally
+# validates those references — so a missing one makes the whole application structurally
 # invalid, not just the flow that named it. Assert first.
 data "acxd_context_variable" "customer_id" {
   name = "CustomerId"

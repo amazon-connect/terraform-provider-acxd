@@ -20,7 +20,7 @@ webhooks, which the typed `webhook` block does not model (flow-module webhooks h
 ## Getting an ACXD API token
 
 You need one before any resource will read or write. Creating the first one is a **manual, one-time
-step** — there is no API to mint the first key. In Agentic CX Designer Studio:
+step** — there is no API to mint the first key. In Agentic CX designer:
 
 1. Go to **Admin Hub → Programmatic Users** (account administrator access required).
 2. **Create Programmatic User**, give it a name, and assign a role.
@@ -61,7 +61,7 @@ resource "acxd_application" "assistant" {
 
 **A key is authorized at the *team* level, not per workspace.** Yours can write to every workspace on
 the Amazon Connect instance, so `workspace_id` selects a working context rather than a boundary — and
-a typo in it is a successful apply into a colleague's agent, not an error. Creating a workspace needs
+a typo in it is a successful apply into a colleague's application, not an error. Creating a workspace needs
 nothing but a key and a region.
 
 Two more things worth agreeing before the second person starts:

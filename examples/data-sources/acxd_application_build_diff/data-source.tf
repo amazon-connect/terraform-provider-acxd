@@ -8,7 +8,7 @@
 # mean the application can serve traffic. Only the console's Publish action performs
 # cross-resource validation.
 data "acxd_application_build_diff" "candidate" {
-  application_id = acxd_application.agent.id
+  application_id = acxd_application.assistant.id
 
   # The candidate, and whatever is deployed today. Order matters: swapping these reports
   # the inverse change set (an attached flow becomes a detached one).
@@ -19,7 +19,7 @@ data "acxd_application_build_diff" "candidate" {
 # Refuse a no-op promotion. `has_changes` is the service's own answer, not an inference:
 # comparing a build against itself returns every change list empty.
 resource "acxd_application_deployment" "production" {
-  application_id = acxd_application.agent.id
+  application_id = acxd_application.assistant.id
   build_id       = acxd_application_build.candidate.build_id
   environment    = "production"
   language_codes = ["en-US"]

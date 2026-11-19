@@ -8,7 +8,7 @@ package provider
 // Hand-modeled from the Smithy model (knowledgeBaseDocuments.smithy) rather than from observed traffic.
 // Exercised live: TestAccKBDocument drives create → empty-plan
 // against the service, standing up its own throwaway `documents`-type knowledge base because
-// the example-insurance agent uses an `articles` KB. There is no import step — this domain
+// the example-insurance application uses an `articles` KB. There is no import step — this domain
 // has no GET-by-id route at all, which is also why its read collapses every failure into
 // existsUnknown (see Read).
 //

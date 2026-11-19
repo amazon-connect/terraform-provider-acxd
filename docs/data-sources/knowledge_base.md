@@ -35,7 +35,7 @@ data "acxd_knowledge_base" "faq" {
 
 resource "acxd_application" "insurance" {
   name        = "example-insurance"
-  description = "Insurance claims and policy agent"
+  description = "Insurance claims and policy assistant"
 
   settings = {
     language_code  = "en-US"

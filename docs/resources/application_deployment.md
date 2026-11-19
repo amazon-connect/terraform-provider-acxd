@@ -16,7 +16,7 @@ An application deployment to one environment (action-as-state). A `build_id` cha
 # Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved.
 # SPDX-License-Identifier: Apache-2.0
 
-# A deployment points one environment at one build — it is what makes an agent answer traffic.
+# A deployment points one environment at one build — it is what makes an application answer traffic.
 # The application, its flow and the build are inlined so the snippet is copy-pasteable.
 
 resource "acxd_flow" "welcome" {
@@ -43,8 +43,8 @@ resource "acxd_flow" "welcome" {
 }
 
 resource "acxd_application" "insurance" {
-  name        = "insurance-agent"
-  description = "Insurance policy and claims agent" # ASCII only
+  name        = "insurance-assistant"
+  description = "Insurance policy and claims assistant" # ASCII only
   flow_ids    = [acxd_flow.welcome.flow_id]
 
   settings = {
@@ -91,7 +91,7 @@ resource "acxd_application_deployment" "development" {
 
 ### Required
 
-- `application_id` (String) Application that owns the deployment (e.g. `acxd_application.agent.id`). ForceNew: the deployment record lives under one application and its API path needs both halves.
+- `application_id` (String) Application that owns the deployment (e.g. `acxd_application.assistant.id`). ForceNew: the deployment record lives under one application and its API path needs both halves.
 - `build_id` (String) Build to deploy. Changing it PATCHes the existing deployment in place.
 - `environment` (String) One of `development`, `qa`, `staging`, `production` (the SDK's DeploymentEnvironment enum), checked at plan time. Note the spelling is `production`, not `prod`. ForceNew (a different env is a different deployment record).
 
@@ -101,7 +101,7 @@ resource "acxd_application_deployment" "development" {
 - `context_variables` (Map of String) Per-environment context variable values, e.g. `{ tier = "gold" }`. This is how one build serves several environments with different values; the variables themselves are declared by `acxd_context_variable`. Sent as the SDK's `contextVariables` list of `{key, value}` objects — a map is the useful form because the wire list is keyed and unordered. A value that parses as JSON is sent as that JSON (`42` as a number, `{"a":1}` as an object); anything else is sent as a string. To force a string that would otherwise parse as a number, quote it: `"\"42\""`. **Write a structured value compactly** — `{"a":1,"b":2}`, no spaces: the service stores parsed JSON, so this reads back in one canonical form (compact, keys sorted) and a config that wrote `{"a": 1}` with spacing shows a diff on every plan. Key order does not matter, only whitespace. Prefer `jsonencode({ a = 1 })`, which always emits the compact form. Scalars and plain strings are unaffected.
 - `description` (String) Free-text description of the deployment (SDK `description`, max 200 printable ASCII). Updatable in place.
 - `language_codes` (List of String) Languages this deployment serves, e.g. `["en-US"]`. Each entry must be a member of the SDK's LanguageCode enum (`en-US`, `en-GB`, `fr-FR`, `ja-JP`, `pt-BR`, `es-MX`, ...), checked at plan time. When omitted the request body defaults to `["en-US"]` and state stays null — the default is applied on write, not surfaced in the plan.
-- `timeouts` (Attributes) Operation timeouts. Raise `create` for a large agent: a build scales with the number of flows, the default is 5m, and exceeding it fails the apply. (see [below for nested schema](#nestedatt--timeouts))
+- `timeouts` (Attributes) Operation timeouts. Raise `create` for a large application: a build scales with the number of flows, the default is 5m, and exceeding it fails the apply. (see [below for nested schema](#nestedatt--timeouts))
 - `workspace_id` (String) Workspace this resource lives in, sent as `x-workspace-id`. Defaults to the provider's `workspace_id`; set it here to place this resource in a different workspace, which is how one configuration can span several — including a workspace created by `acxd_workspace` **in the same apply**.
 
 **Changing this forces replacement.** The API has no move-between-workspaces operation, and a workspace is the tenancy boundary, so a different workspace means a different object. Terraform destroys and recreates rather than updating in place.
