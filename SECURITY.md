@@ -22,7 +22,7 @@ so that you can review it before adopting it.
 ## What it is
 
 A Terraform provider: a binary Terraform launches as a local subprocess and speaks to over gRPC on
-a local socket (HashiCorp go-plugin). It makes outbound HTTPS calls to one Agentic CX designer (ACXD) SDK endpoint. It is not a
+a local socket (HashiCorp go-plugin). It makes outbound HTTPS calls to one agentic CX designer (ACXD) SDK endpoint. It is not a
 service, listens on no port a user configures, and accepts no inbound network connection.
 
 ## Credentials
