@@ -20,7 +20,7 @@ webhooks, which the typed `webhook` block does not model (flow-module webhooks h
 ## Getting an ACXD API token
 
 You need one before any resource will read or write. Creating the first one is a **manual, one-time
-step** — there is no API to mint the first key. In Agentic CX designer:
+step** — there is no API to mint the first key. In agentic CX designer:
 
 1. Go to **Admin Hub → Programmatic Users** (account administrator access required).
 2. **Create Programmatic User**, give it a name, and assign a role.

@@ -48,7 +48,7 @@ func (p *acxdProvider) Metadata(_ context.Context, _ provider.MetadataRequest, r
 
 func (p *acxdProvider) Schema(_ context.Context, _ provider.SchemaRequest, resp *provider.SchemaResponse) {
 	resp.Schema = schema.Schema{
-		MarkdownDescription: "Manages Agentic CX designer (ACXD) conversational applications in Amazon Connect Customer as code.\n\n" +
+		MarkdownDescription: "Manages agentic CX designer (ACXD) conversational applications in Amazon Connect Customer as code.\n\n" +
 			"Configuration is two things: the **API token** (the only credential) and the **region** of the " +
 			"Amazon Connect instance it belongs to. Nothing else identifies the instance — the token does, " +
 			"because it resolves to exactly one team and a team *is* one Connect instance.\n\n" +

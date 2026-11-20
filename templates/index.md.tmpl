@@ -2,12 +2,12 @@
 page_title: "terraform-provider-acxd"
 subcategory: ""
 description: |-
-  Manage Agentic CX designer (ACXD) conversational applications in Amazon Connect Customer — flows, data requests, slot types, knowledge bases, applications, builds, and deployments — as Terraform resources.
+  Manage agentic CX designer (ACXD) conversational applications in Amazon Connect Customer — flows, data requests, slot types, knowledge bases, applications, builds, and deployments — as Terraform resources.
 ---
 
 # terraform-provider-acxd
 
-This provider manages resources in the **Agentic CX designer (ACXD) SDK** in Amazon
+This provider manages resources in the **agentic CX designer (ACXD) SDK** in Amazon
 Connect Customer (formerly NLX): conversation flows, data requests, slot
 types, knowledge bases and the articles inside them, guardrails, modalities,
 secrets, roles and programmatic users — plus the **application** that ties

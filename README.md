@@ -1,6 +1,6 @@
 # terraform-provider-acxd
 
-Manage **Agentic CX designer** (ACXD) conversational applications in **Amazon Connect Customer** as code.
+Manage **agentic CX designer** (ACXD) conversational applications in **Amazon Connect Customer** as code.
 
 An ACXD application is normally built by clicking through a console: draw the conversation flows, wire up
 the webhooks that fetch customer data, attach a knowledge base, then build and deploy it. This

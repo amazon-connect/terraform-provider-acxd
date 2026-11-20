@@ -13,7 +13,7 @@ Renaming or retyping an attribute breaks existing state and is a major-version c
 
 ## [1.0.0] - 2026-11-29
 
-Initial public release: an infrastructure-as-code option for Agentic CX designer (ACXD) in Amazon
+Initial public release: an infrastructure-as-code option for agentic CX designer (ACXD) in Amazon
 Connect Customer.
 
 ### Security

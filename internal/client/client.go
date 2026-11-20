@@ -1,7 +1,7 @@
 // Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved.
 // SPDX-License-Identifier: Apache-2.0
 
-// Package client is a thin HTTP client for the Agentic CX designer (ACXD) SDK.
+// Package client is a thin HTTP client for the agentic CX designer (ACXD) SDK.
 //
 // It centralizes the two things every resource needs and that the design doc
 // calls out as provider responsibilities:
