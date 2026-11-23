@@ -11,6 +11,40 @@ Renaming or retyping an attribute breaks existing state and is a major-version c
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-11-29
+
+### Fixed
+
+- `acxd_application`: editing an application no longer replaces its builds and deployments. Its
+  `id` was planned as "known after apply" on every update, and builds and deployments are replaced
+  when their `application_id` changes. So any edit, a new `description` or a settings change,
+  replaced the application's builds and deployments. The `id` now keeps its value, as every other
+  resource's `id` already did.
+- `acxd_application`: an application declared with more than one language is now created with all
+  of them. The service's create operation keeps only `en-US`, whatever languages the request lists.
+  The provider now checks the languages after creating an application, re-sends them as an update
+  if any are missing, and fails the create, naming them, if one is still absent.
+  With the typed `settings` block, 1.0.0 recorded the configured languages in state anyway, so the
+  application ran English-only and no later plan showed a diff. To find one, look for the warning
+  "Application settings changed outside Terraform" naming `languageCodes` in `terraform plan`. To
+  repair it after upgrading, change its `description` and apply: an update re-sends every
+  configured setting, and with the fix above it no longer touches the build or deployment. Or add
+  the languages in the console. With `settings_json`, the missing languages already showed as a
+  diff, and a normal apply fixed them.
+- `acxd_application`: the "Application settings changed outside Terraform" warning no longer
+  appears on every refresh for configurations that set an integer setting (`thresholds`,
+  `conversation_ttl`), and it now says correctly that an apply with no other change does not
+  restore the configured values.
+
+### Added
+
+- Language fields accept the 23 language codes added to agentic CX designer in November 2026:
+  `af-ZA`, `bn-IN`, `cy-UK`, `en-AB`, `en-WL`, `fa-IR`, `ga-IE`, `gl-ES`, `he-IL`, `hy-AM`, `km-KH`,
+  `kn-IN`, `lo-LA`, `ml-IN`, `mr-IN`, `si-LK`, `so-SO`, `su-ID`, `ta-IN`, `te-IN`, `tl-PH`, `xh-UK`
+  and `zu-ZA`. 1.0.0 rejected them at plan time, so an application that already used one could not
+  be managed. This covers every language field: application settings, flows, knowledge bases, live
+  sync scripts and deployments.
+
 ## [1.0.0] - 2026-11-29
 
 Initial public release: an infrastructure-as-code option for agentic CX designer (ACXD) in Amazon

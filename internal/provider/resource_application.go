@@ -5,11 +5,13 @@ package provider
 
 import (
 	"context"
-
+	"encoding/json"
 	"fmt"
+	"net/http"
 	"reflect"
 	"sort"
 	"strings"
+	"time"
 
 	"github.com/amazon-connect/terraform-provider-acxd/internal/client"
 	"github.com/hashicorp/terraform-plugin-framework/diag"
@@ -17,6 +19,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/hashicorp/terraform-plugin-log/tflog"
 )
@@ -62,6 +65,12 @@ func (r *applicationResource) Schema(_ context.Context, _ resource.SchemaRequest
 			"id": schema.StringAttribute{
 				Computed:            true,
 				MarkdownDescription: "Server-assigned application id (UUID).",
+				// The id never changes in place. Without UseStateForUnknown the framework plans it as
+				// "known after apply" on ANY update (a new description, a settings change), and every
+				// acxd_application_build and acxd_application_deployment that references it has
+				// application_id RequiresReplace, so an ordinary application edit replaced the
+				// application's builds and deployments. Every other resource's id already had this.
+				PlanModifiers: []planmodifier.String{stringplanmodifier.UseStateForUnknown()},
 			},
 			"name": schema.StringAttribute{Required: true, MarkdownDescription: "Application name."},
 			"description": schema.StringAttribute{
@@ -270,7 +279,130 @@ func (r *applicationResource) Create(ctx context.Context, req resource.CreateReq
 	}
 	m.ID = types.StringValue(id)
 	m.WorkspaceID = resolveWorkspaceID(c, m.WorkspaceID)
+	// State first, so that if the follow-up below fails the application is not orphaned:
+	// Terraform taints a resource whose Create returned an error, and the next apply replaces it.
 	resp.Diagnostics.Append(resp.State.Set(ctx, &m)...)
+	warning, err := settleCreatedSettings(ctx, c, id, body)
+	if err != nil {
+		resp.Diagnostics.AddError("Create application: language codes did not take", err.Error())
+	} else if warning != "" {
+		resp.Diagnostics.AddWarning("Create application: language codes not confirmed", warning)
+	}
+}
+
+// settleCreatedSettings re-sends the settings that CreateApplication does not apply.
+//
+// Measured against the service on 2026-11-23: POST /sdk/applications answers 201 and stores
+// `languageCodes` as ["en-US"] whatever the request says (["es-US", "en-US"] included), while
+// PATCH applies them and validates them (an unsupported code is a 400 naming the element). The
+// typed `settings` block is config-authoritative and not refreshed on read, so without this an
+// application declared with several languages was created English-only, and no later plan showed
+// a diff that could fix it: only the "changed outside Terraform" warning, which was wrong about
+// the cause.
+//
+// So: if languages are declared, read back what the service kept. Only when a declared language is
+// missing (or the settings cannot be read) send exactly the PATCH an Update would, then require every
+// declared language to be present. The trigger is deliberately narrow: languages are the only setting
+// measured to be dropped, and widening it would add a write, and a new way for a create to fail, to
+// applications that 1.0.0 created correctly.
+func settleCreatedSettings(ctx context.Context, c *client.Client, id string, body map[string]any) (warning string, err error) {
+	declared, err := jsonObject(body["settings"])
+	if err != nil || len(declared) == 0 {
+		return "", nil
+	}
+	if want, _ := declared["languageCodes"].([]any); len(want) == 0 {
+		return "", nil
+	}
+	// A failed or empty read is not evidence the languages took; re-sending is safe because it is
+	// Update's request.
+	if server, err := applicationSettings(ctx, c, id); err == nil && server != nil &&
+		len(missingLanguageCodes(declared, server)) == 0 {
+		return "", nil
+	}
+	if err := patchApplication(ctx, c, id, body); err != nil {
+		return "", fmt.Errorf("application %s was created, but applying its language codes failed: %w", id, err)
+	}
+	server, err := applicationSettings(ctx, c, id)
+	if err != nil || server == nil {
+		why := "the response carried no settings"
+		if err != nil {
+			why = err.Error()
+		}
+		return fmt.Sprintf("Application %s was created and its settings were re-sent, but reading them back "+
+			"failed (%s), so the provider could not confirm that every configured language was kept. Check "+
+			"the application's languages in the console.", id, why), nil
+	}
+	if missing := missingLanguageCodes(declared, server); len(missing) > 0 {
+		return "", fmt.Errorf("application %s was created, but the service did not keep these language "+
+			"codes: %s. It reports %v", id, strings.Join(missing, ", "), server["languageCodes"])
+	}
+	return "", nil
+}
+
+// patchApplication sends Update's PATCH, retrying throttling and server errors. The client does not
+// retry PATCH in general; this one is safe to replay because it re-sends the same full body.
+func patchApplication(ctx context.Context, c *client.Client, id string, body map[string]any) error {
+	var err error
+	for attempt := 0; attempt < 3; attempt++ {
+		var res *client.Response
+		res, err = c.Do(ctx, "PATCH", "/sdk/applications/"+id, body)
+		if err == nil {
+			return nil
+		}
+		if res != nil && res.Status != http.StatusTooManyRequests && res.Status < 500 {
+			return err // a 4xx (an unsupported language, say) will not change on retry
+		}
+		select {
+		case <-ctx.Done():
+			return err
+		case <-time.After(time.Duration(attempt+1) * settlePatchBackoff):
+		}
+	}
+	return err
+}
+
+// settlePatchBackoff is the base delay between settle PATCH attempts; a variable so tests run fast.
+var settlePatchBackoff = time.Second
+
+// applicationSettings is the `settings` object of GET /sdk/applications/{id}.
+func applicationSettings(ctx context.Context, c *client.Client, id string) (map[string]any, error) {
+	res, err := c.Do(ctx, "GET", "/sdk/applications/"+id, nil)
+	if err != nil {
+		return nil, err
+	}
+	s, _ := res.Body["settings"].(map[string]any)
+	return s, nil
+}
+
+// jsonObject normalizes a request fragment to the shape a decoded response has ([]any, float64),
+// so the two can be compared with reflect.DeepEqual.
+func jsonObject(v any) (map[string]any, error) {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return nil, err
+	}
+	var out map[string]any
+	err = json.Unmarshal(b, &out)
+	return out, err
+}
+
+// missingLanguageCodes lists the declared language codes the server does not report.
+func missingLanguageCodes(declared, server map[string]any) []string {
+	want, _ := declared["languageCodes"].([]any)
+	have := map[string]bool{}
+	got, _ := server["languageCodes"].([]any)
+	for _, g := range got {
+		if s, ok := g.(string); ok {
+			have[s] = true
+		}
+	}
+	var missing []string
+	for _, w := range want {
+		if s, ok := w.(string); ok && !have[s] {
+			missing = append(missing, s)
+		}
+	}
+	return missing
 }
 
 // summaryByID lists applications and returns the ApplicationSummary for this id — the
@@ -646,8 +778,11 @@ func warnOnTypedSettingsDrift(m *applicationModel, serverSettings any, diags *di
 	if err != nil {
 		return // an invalid config is ValidateConfig's problem, not a drift warning
 	}
-	declared, ok := want.(map[string]any)
-	if !ok || len(declared) == 0 {
+	// Normalized to decoded-JSON shapes first: the payload carries int64 (thresholds,
+	// conversation TTL) and the server's JSON decodes as float64, so comparing them raw warned on
+	// every refresh of every application that sets one.
+	declared, err := jsonObject(want)
+	if err != nil || len(declared) == 0 {
 		return
 	}
 	projected, ok := projectJSON(declared, server).(map[string]any)
@@ -668,7 +803,8 @@ func warnOnTypedSettingsDrift(m *applicationModel, serverSettings any, diags *di
 		"Application settings changed outside Terraform",
 		fmt.Sprintf("The service reports different values for: %s.\n\n"+
 			"The typed `settings` block is config-authoritative, so this does NOT appear as a plan "+
-			"diff and the next apply will overwrite the out-of-band change. Re-apply to restore the "+
-			"configured values, or update the configuration to match. (Using `settings_json` instead "+
-			"would surface this as a normal diff.)", strings.Join(drifted, ", ")))
+			"diff, and an apply with no other change to the application does not restore it. To "+
+			"restore the configured values, apply any change to this application (its `description`, "+
+			"say): an update re-sends every configured setting. Or update the configuration to match. "+
+			"(Using `settings_json` instead would surface this as a normal diff.)", strings.Join(drifted, ", ")))
 }
