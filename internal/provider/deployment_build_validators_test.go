@@ -196,12 +196,26 @@ func TestBuildVersionLengthIsValidatedAtPlanTime(t *testing.T) {
 
 func TestDeploymentLanguageCodesAreValidatedAtPlanTime(t *testing.T) {
 	t.Run("accepts LanguageCode members", func(t *testing.T) {
-		// commons.smithy:11-99. es-419 is included deliberately: it is the one member whose
+		// commons.smithy LanguageCode. es-419 is included deliberately: it is the one member whose
 		// region is numeric, so any shape-based shortcut would reject it.
 		got := validateLanguageCodes(t, stringList(
 			types.StringValue("en-US"), types.StringValue("fr-CA"), types.StringValue("es-419")))
 		if got.HasError() {
 			t.Errorf("every element is a LanguageCode member and must plan: %v", got.Errors())
+		}
+	})
+
+	t.Run("accepts the November 2026 additions", func(t *testing.T) {
+		// 1.0.0 rejected these at plan time, so an application already using one could not be
+		// managed. Every language field shares this list, so one check covers them all.
+		for _, c := range []string{
+			"af-ZA", "bn-IN", "cy-UK", "en-AB", "en-WL", "fa-IR", "ga-IE", "gl-ES",
+			"he-IL", "hy-AM", "km-KH", "kn-IN", "lo-LA", "ml-IN", "mr-IN", "si-LK",
+			"so-SO", "su-ID", "ta-IN", "te-IN", "tl-PH", "xh-UK", "zu-ZA",
+		} {
+			if got := validateLanguageCodes(t, stringList(types.StringValue(c))); got.HasError() {
+				t.Errorf("%q is a LanguageCode member and must plan: %v", c, got.Errors())
+			}
 		}
 	})
 
@@ -249,7 +263,7 @@ func TestDeploymentLanguageCodesAreValidatedAtPlanTime(t *testing.T) {
 	})
 }
 
-// The enum list is 87 strings copied by hand out of commons.smithy, which is exactly where
+// The enum list is 110 strings copied by hand out of commons.smithy, which is exactly where
 // a duplicated or empty entry hides unnoticed.
 func TestDeploymentLanguageCodesListIsWellFormed(t *testing.T) {
 	seen := make(map[string]bool, len(sdkLanguageCodes))
@@ -262,7 +276,7 @@ func TestDeploymentLanguageCodesListIsWellFormed(t *testing.T) {
 		}
 		seen[c] = true
 	}
-	if len(seen) != 87 {
-		t.Errorf("LanguageCode has 87 members in commons.smithy:11-99; the list holds %d unique entries", len(seen))
+	if len(seen) != 110 {
+		t.Errorf("LanguageCode has 110 members in commons.smithy; the list holds %d unique entries", len(seen))
 	}
 }

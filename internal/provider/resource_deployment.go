@@ -85,8 +85,8 @@ type deploymentModel struct {
 // example applies, downstream of a build that polls for up to five minutes.
 var deploymentEnvironments = []string{"development", "qa", "staging", "production"}
 
-// sdkLanguageCodes is the LanguageCode enum (commons.smithy:11-99), the member type of
-// LanguageCodeList (:101-103). It is the type of EVERY language field in the SDK, which is why
+// sdkLanguageCodes is the LanguageCode enum in commons.smithy (110 members), the member type of
+// LanguageCodeList. It is the type of EVERY language field in the SDK, which is why
 // it is named for the enum rather than for one consumer: deployments' `language_codes`, a flow's
 // `main_language_code`, and application settings' `language_code`, `language_codes` and
 // `language_settings[].language_code` all validate against this one list.
@@ -113,6 +113,10 @@ var sdkLanguageCodes = []string{
 	"lt-LT", "lv-LV", "mk-MK", "ms-MY", "nl-BE", "nl-NL", "no-NO", "pl-PL",
 	"pt-BR", "pt-PT", "ro-RO", "ru-KZ", "ru-RU", "sk-SK", "sl-SI", "sq-AL", "sr-RS",
 	"sv-SE", "th-TH", "tr-TR", "uk-UA", "vi-VN", "zh-CN", "zh-HK", "zh-TW",
+	// Added to the SDK model in November 2026 (public model d933fc1).
+	"af-ZA", "bn-IN", "cy-UK", "en-AB", "en-WL", "fa-IR", "ga-IE", "gl-ES",
+	"he-IL", "hy-AM", "km-KH", "kn-IN", "lo-LA", "ml-IN", "mr-IN", "si-LK",
+	"so-SO", "su-ID", "ta-IN", "te-IN", "tl-PH", "xh-UK", "zu-ZA",
 }
 
 func (r *deploymentResource) Metadata(_ context.Context, req resource.MetadataRequest, resp *resource.MetadataResponse) {
