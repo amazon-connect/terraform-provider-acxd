@@ -4,9 +4,14 @@
 package provider
 
 import (
+	"context"
+	"fmt"
+	"regexp"
+	"strings"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
+	"github.com/hashicorp/terraform-plugin-testing/terraform"
 )
 
 // Acceptance tests for the five typed resources that replaced the fields_json passthrough,
@@ -155,6 +160,84 @@ func TestAccTypedGuardrail(t *testing.T) {
 			},
 		},
 	})
+}
+
+// TestAccGuardrail_behaviorKept asks the SERVICE what it kept for behavior_json, because the attribute
+// is config-authoritative JSON: state always matches the config, so only a read-back of the guardrail
+// shows whether the service took it. Up to 1.1.0 the documented shape was rejected outright.
+func TestAccGuardrail_behaviorKept(t *testing.T) {
+	skipUnlessAcc(t)
+	const name = "zzprobeAccGuardrailBehavior"
+	const message = "zzprobe: I cannot give legal advice."
+	cfg := `resource "acxd_guardrail" "t" {
+  name    = "` + name + `"
+  trigger = "output"
+  active  = false
+
+  rules = [{
+    name = "no-legal-advice"
+    detection = {
+      method   = "keyword"
+      keywords = ["zzprobelawsuit"]
+    }
+    enforcement = {
+      action        = "modify"
+      behavior_json = jsonencode({ message = "` + message + `" })
+    }
+  }]
+}`
+	resource.Test(t, resource.TestCase{
+		PreCheck:                 func() { testAccPreCheck(t) },
+		ProtoV6ProviderFactories: testAccProtoV6ProviderFactories,
+		CheckDestroy:             testAccCheckDestroyed(t),
+		Steps: []resource.TestStep{
+			// The shape documented up to 1.1.0 stops at plan time, before anything reaches the service.
+			{
+				Config: strings.Replace(cfg, `jsonencode({ message = "`+message+`" })`,
+					`jsonencode({ modifyBehavior = { message = "`+message+`" } })`, 1),
+				PlanOnly:    true,
+				ExpectError: regexp.MustCompile(`behavior_json is wrapped in modifyBehavior`),
+			},
+			{
+				Config: cfg,
+				Check: resource.ComposeAggregateTestCheckFunc(
+					resource.TestCheckResourceAttr("acxd_guardrail.t", "rules.0.enforcement.action", "modify"),
+					testAccCheckServerGuardrailBehavior("acxd_guardrail.t", "message", message),
+				),
+			},
+			{Config: cfg, PlanOnly: true},
+		},
+	})
+}
+
+// testAccCheckServerGuardrailBehavior reads the guardrail back from the service and checks the first
+// rule's enforcement.behavior[field].
+func testAccCheckServerGuardrailBehavior(addr, field, want string) resource.TestCheckFunc {
+	return func(s *terraform.State) error {
+		rs, ok := s.RootModule().Resources[addr]
+		if !ok {
+			return fmt.Errorf("%s is not in state", addr)
+		}
+		c, err := accClient()
+		if err != nil {
+			return err
+		}
+		res, err := c.Do(context.Background(), "GET", "/sdk/guardrails/"+rs.Primary.ID, nil)
+		if err != nil {
+			return fmt.Errorf("reading %s back from the service: %w", rs.Primary.ID, err)
+		}
+		rules, _ := res.Body["rules"].([]any)
+		if len(rules) == 0 {
+			return fmt.Errorf("the service reports no rules for %s", rs.Primary.ID)
+		}
+		rule, _ := rules[0].(map[string]any)
+		enf, _ := rule["enforcement"].(map[string]any)
+		behavior, _ := enf["behavior"].(map[string]any)
+		if got, _ := behavior[field].(string); got != want {
+			return fmt.Errorf("the service kept behavior %v; want %s = %q", behavior, field, want)
+		}
+		return nil
+	}
 }
 
 func TestAccTypedSecret(t *testing.T) {

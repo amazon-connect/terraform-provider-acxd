@@ -11,6 +11,16 @@ Renaming or retyping an attribute breaks existing state and is a major-version c
 
 ## [Unreleased]
 
+## [1.1.1] - 2026-12-02
+
+### Fixed
+
+- `acxd_guardrail`: the documentation and example for `behavior_json` showed the behavior wrapped in a
+  per-action key (`{ modifyBehavior = { message = "…" } }`), which the service rejects with
+  `rules[0].enforcement.behavior.message is required`. They now show the fields directly
+  (`{ message = "…" }`), and a configuration that still uses the wrapper fails at plan time with a
+  message saying what to write instead.
+
 ## [1.1.0] - 2026-11-29
 
 ### Fixed

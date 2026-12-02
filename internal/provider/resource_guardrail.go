@@ -27,12 +27,15 @@ import (
 // The example-insurance application uses no guardrails, so nothing exercises one at conversation
 // time — enforcement behavior is unverified, only the resource lifecycle.
 //
-// Typed except for one field, deliberately: Enforcement.behavior is a Smithy UNION
-// (modifyBehavior | routeBehavior | …, exactly one variant depending on the action).
-// Terraform has no union type; flattening every variant into sibling optional attributes
-// would make the schema large and let a user set two variants at once. So `behavior_json`
-// stays JSON — the same call the evaluation resource made for SamplingConfig, and the same
-// principle as the typed-schema convention: type contracts, keep documents as documents.
+// Typed except for one field, deliberately: Enforcement.behavior. It is one flat object whose valid
+// fields depend on the action (modify: message or prompt, optionally flowId; route: flowId; mask and
+// flag: optionally maskChar and maskText), and the service validates the combination. Typing it would
+// mean five optional attributes whose rules Terraform could not express, so `behavior_json` stays JSON,
+// the same call the evaluation resource made for SamplingConfig.
+//
+// It is NOT a union. Versions up to 1.1.0 documented `{ modifyBehavior = { message = … } }`, and the
+// service rejects that shape: 400 "rules[0].enforcement.behavior.message is required" (verified against
+// the live service 2026-12-02). flatBehaviorJSON turns that mistake into a plan-time error.
 type guardrailResource struct{ c *client.Client }
 
 func NewGuardrailResource() resource.Resource { return &guardrailResource{} }
@@ -187,12 +190,14 @@ func (r *guardrailResource) Schema(_ context.Context, _ resource.SchemaRequest, 
 								},
 								"behavior_json": schema.StringAttribute{
 									Optional: true,
-									// Smithy union: exactly one variant, chosen by `action`.
-									// Terraform has no union type — see the type comment.
-									MarkdownDescription: "Action-specific behavior as JSON (the SDK models this as a union, " +
-										"one variant per `action` — e.g. `jsonencode({ modifyBehavior = { message = \"…\" } })`). " +
-										"JSON because Terraform cannot express a union.",
+									// One flat object; see the type comment.
+									MarkdownDescription: "What the rule does when it fires, as a JSON object of fields, for " +
+										"example `jsonencode({ message = \"…\" })`. The fields depend on `action`: `modify` takes " +
+										"`message` or `prompt` (not both) and optionally `flowId`; `route` takes `flowId`; `mask` " +
+										"and `flag` optionally take `maskChar` and `maskText`. JSON because which fields are valid " +
+										"depends on the action.",
 									PlanModifiers: []planmodifier.String{jsonSemanticEquality{}},
+									Validators:    []validator.String{flatBehaviorJSON{}},
 								},
 							},
 						},
@@ -570,4 +575,39 @@ func (r *guardrailResource) Delete(ctx context.Context, req resource.DeleteReque
 
 func (r *guardrailResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
 	resource.ImportStatePassthroughID(ctx, path.Root("id"), req, resp)
+}
+
+// flatBehaviorJSON rejects the wrapped shape `{ modifyBehavior = { … } }` that versions up to 1.1.0
+// documented. The service answers it with a 400 that names a missing field rather than the wrapper,
+// so say what to write instead. Anything else is left to the service, which knows the rules per action.
+type flatBehaviorJSON struct{}
+
+func (flatBehaviorJSON) Description(context.Context) string {
+	return "must be the behavior fields themselves, not wrapped in a per-action key"
+}
+
+func (v flatBehaviorJSON) MarkdownDescription(ctx context.Context) string { return v.Description(ctx) }
+
+func (flatBehaviorJSON) ValidateString(_ context.Context, req validator.StringRequest, resp *validator.StringResponse) {
+	if req.ConfigValue.IsNull() || req.ConfigValue.IsUnknown() {
+		return
+	}
+	var obj map[string]any
+	if json.Unmarshal([]byte(req.ConfigValue.ValueString()), &obj) != nil {
+		return // not an object; the request builder reports invalid JSON
+	}
+	for _, k := range []string{"modifyBehavior", "routeBehavior", "maskBehavior", "flagBehavior"} {
+		if inner, ok := obj[k]; ok {
+			hint := `jsonencode({ message = "…" })`
+			if m, ok := inner.(map[string]any); ok && len(m) > 0 {
+				if b, err := json.Marshal(m); err == nil {
+					hint = string(b)
+				}
+			}
+			resp.Diagnostics.AddAttributeError(req.Path, "behavior_json is wrapped in "+k,
+				fmt.Sprintf("Put the behavior fields directly in behavior_json, without the %q wrapper: %s. "+
+					"Earlier documentation showed the wrapper, but the service rejects it.", k, hint))
+			return
+		}
+	}
 }

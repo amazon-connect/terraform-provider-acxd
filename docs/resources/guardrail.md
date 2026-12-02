@@ -50,12 +50,10 @@ resource "acxd_guardrail" "outbound_pii" {
       enforcement = {
         action = "modify"
 
-        # JSON because Enforcement.behavior is a tagged union — exactly one variant, chosen
-        # by `action` — and Terraform has no union type. Use the variant matching the action.
+        # The behavior fields for the action, as JSON: `modify` takes `message` or `prompt`
+        # (optionally `flowId`), `route` takes `flowId`, `mask` and `flag` take `maskChar`/`maskText`.
         behavior_json = jsonencode({
-          modifyBehavior = {
-            message = "I cannot give legal advice, but I can connect you with an agent."
-          }
+          message = "I cannot give legal advice, but I can connect you with an agent."
         })
       }
     },
@@ -128,7 +126,7 @@ Required:
 
 Optional:
 
-- `behavior_json` (String) Action-specific behavior as JSON (the SDK models this as a union, one variant per `action` — e.g. `jsonencode({ modifyBehavior = { message = "…" } })`). JSON because Terraform cannot express a union.
+- `behavior_json` (String) What the rule does when it fires, as a JSON object of fields, for example `jsonencode({ message = "…" })`. The fields depend on `action`: `modify` takes `message` or `prompt` (not both) and optionally `flowId`; `route` takes `flowId`; `mask` and `flag` optionally take `maskChar` and `maskText`. JSON because which fields are valid depends on the action.
 - `tags` (List of String) Analytics tags applied when the rule fires.
 
 ## Import
