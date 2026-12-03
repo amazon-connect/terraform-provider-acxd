@@ -5,6 +5,7 @@ package provider
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"regexp"
 	"strings"
@@ -208,6 +209,91 @@ func TestAccGuardrail_behaviorKept(t *testing.T) {
 			{Config: cfg, PlanOnly: true},
 		},
 	})
+}
+
+// TestAccGuardrail_conditionalKept covers SDK v0.6.0 conditional detection against the service: it
+// keeps the conditions exactly as sent, an edit replaces them, a re-plan is empty, and import reads
+// them back.
+func TestAccGuardrail_conditionalKept(t *testing.T) {
+	skipUnlessAcc(t)
+	const name = "zzprobeAccGuardrailConditional"
+	cfg := func(channel string) string {
+		return `resource "acxd_guardrail" "t" {
+  name    = "` + name + `"
+  trigger = "input"
+  active  = false
+
+  rules = [{
+    name   = "voice-only"
+    active = true # the service reports true when unset, which import then picks up (see TestAccTypedGuardrail)
+    detection = {
+      method = "conditional"
+      conditions_json = jsonencode({
+        operator = "or"
+        items = [{
+          operator   = "and"
+          conditions = [{ left = { type = "system", name = "channel" }, operator = "eq", right = { type = "constant", value = "` + channel + `" } }]
+        }]
+      })
+    }
+    enforcement = { action = "flag" }
+  }]
+}`
+	}
+	resource.Test(t, resource.TestCase{
+		PreCheck:                 func() { testAccPreCheck(t) },
+		ProtoV6ProviderFactories: testAccProtoV6ProviderFactories,
+		CheckDestroy:             testAccCheckDestroyed(t),
+		Steps: []resource.TestStep{
+			{Config: cfg("voice"), Check: testAccCheckServerGuardrailCondition("acxd_guardrail.t", "voice")},
+			{Config: cfg("voice"), PlanOnly: true},
+			{Config: cfg("chat"), Check: testAccCheckServerGuardrailCondition("acxd_guardrail.t", "chat")},
+			{ResourceName: "acxd_guardrail.t", ImportState: true, ImportStateVerify: true},
+		},
+	})
+}
+
+// testAccCheckServerGuardrailCondition reads the guardrail from the service and checks the first
+// condition's right-hand value.
+func testAccCheckServerGuardrailCondition(addr, want string) resource.TestCheckFunc {
+	return func(s *terraform.State) error {
+		rs, ok := s.RootModule().Resources[addr]
+		if !ok {
+			return fmt.Errorf("%s is not in state", addr)
+		}
+		c, err := accClient()
+		if err != nil {
+			return err
+		}
+		res, err := c.Do(context.Background(), "GET", "/sdk/guardrails/"+rs.Primary.ID, nil)
+		if err != nil {
+			return fmt.Errorf("reading %s back from the service: %w", rs.Primary.ID, err)
+		}
+		b, _ := json.Marshal(res.Body["rules"])
+		var rules []struct {
+			Detection struct {
+				Method     string `json:"method"`
+				Conditions struct {
+					Items []struct {
+						Conditions []struct {
+							Right struct {
+								Value any `json:"value"`
+							} `json:"right"`
+						} `json:"conditions"`
+					} `json:"items"`
+				} `json:"conditions"`
+			} `json:"detection"`
+		}
+		if err := json.Unmarshal(b, &rules); err != nil || len(rules) == 0 {
+			return fmt.Errorf("unexpected rules from the service: %s", b)
+		}
+		d := rules[0].Detection
+		if d.Method != "conditional" || len(d.Conditions.Items) == 0 || len(d.Conditions.Items[0].Conditions) == 0 ||
+			d.Conditions.Items[0].Conditions[0].Right.Value != want {
+			return fmt.Errorf("the service kept detection %s; want a conditional rule matching %q", b, want)
+		}
+		return nil
+	}
 }
 
 // testAccCheckServerGuardrailBehavior reads the guardrail back from the service and checks the first

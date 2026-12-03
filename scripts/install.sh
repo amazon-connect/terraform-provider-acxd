@@ -13,7 +13,7 @@
 #
 # Usage:
 #   ./install.sh                     # latest release
-#   ./install.sh v1.1.1              # a specific release (1.1.1 works too)
+#   ./install.sh v1.2.0              # a specific release (1.2.0 works too)
 #   ALL_PLATFORMS=1 ./install.sh     # every os/arch, for a multi-platform lock file
 #   PLUGIN_DIR=/tmp/x ./install.sh   # somewhere else (then point a filesystem_mirror at it)
 #   ACXD_SOURCE_DIR=. ./install.sh   # build a local checkout instead (development only)

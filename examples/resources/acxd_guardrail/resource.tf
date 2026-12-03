@@ -12,7 +12,7 @@ resource "acxd_guardrail" "outbound_pii" {
       name = "mask-emails"
 
       # Each detection method has one companion field the provider requires at plan time
-      # (pattern / keywords / prompt). The service would otherwise accept a rule that can
+      # (pattern / keywords / prompt / conditions_json). The service would otherwise accept a rule that can
       # never match, which is the worst outcome: a guardrail that looks configured and
       # silently protects nothing.
       detection = {
@@ -40,6 +40,30 @@ resource "acxd_guardrail" "outbound_pii" {
         behavior_json = jsonencode({
           message = "I cannot give legal advice, but I can connect you with an agent."
         })
+      }
+    },
+    {
+      name = "flag-voice-transfers"
+
+      # A conditional rule matches on conversation data instead of text: an OR of up to 10
+      # groups, each an AND of up to 10 conditions, in the same condition shape flows use.
+      detection = {
+        method = "conditional"
+        conditions_json = jsonencode({
+          operator = "or"
+          items = [{
+            operator = "and"
+            conditions = [{
+              left     = { type = "system", name = "channel" }
+              operator = "eq"
+              right    = { type = "constant", value = "voice" }
+            }]
+          }]
+        })
+      }
+
+      enforcement = {
+        action = "flag"
       }
     },
   ]
