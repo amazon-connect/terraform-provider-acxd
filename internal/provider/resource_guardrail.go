@@ -42,7 +42,7 @@ func NewGuardrailResource() resource.Resource { return &guardrailResource{} }
 
 var (
 	guardrailTriggers  = []string{"input", "output"}
-	detectionMethods   = []string{"regex", "keyword", "llmJudge"}
+	detectionMethods   = []string{"regex", "keyword", "llmJudge", "conditional"}
 	enforcementActions = []string{"mask", "modify", "route", "flag"}
 )
 
@@ -72,6 +72,10 @@ type guardrailDetection struct {
 	Keywords  []types.String `tfsdk:"keywords"`
 	Prompt    types.String   `tfsdk:"prompt"`
 	Threshold types.Float64  `tfsdk:"threshold"`
+	// ConditionsJSON is Detection.conditions: an OR of up to 10 AND-groups of up to 10 conditions, each
+	// the same Condition/Operand shape flows use, with free-form operand values. JSON for the same
+	// reason as behavior_json and flow nodes; the service stores it exactly as sent (verified live).
+	ConditionsJSON types.String `tfsdk:"conditions_json"`
 }
 
 type guardrailEnforcement struct {
@@ -150,7 +154,7 @@ func (r *guardrailResource) Schema(_ context.Context, _ resource.SchemaRequest, 
 							Attributes: map[string]schema.Attribute{
 								"method": schema.StringAttribute{
 									Required:            true,
-									MarkdownDescription: "`regex`, `keyword` or `llmJudge`.",
+									MarkdownDescription: "`regex`, `keyword`, `llmJudge` or `conditional`.",
 									Validators:          []validator.String{stringOneOf(detectionMethods...)},
 								},
 								"pattern": schema.StringAttribute{
@@ -171,6 +175,16 @@ func (r *guardrailResource) Schema(_ context.Context, _ resource.SchemaRequest, 
 								"threshold": schema.Float64Attribute{
 									Optional:            true,
 									MarkdownDescription: "Confidence threshold for `llmJudge`.",
+								},
+								"conditions_json": schema.StringAttribute{
+									Optional: true,
+									MarkdownDescription: "Conditions, for `method = \"conditional\"` (required there, and not allowed with " +
+										"other methods): a JSON object `{ operator = \"or\", items = [...] }` where each item is " +
+										"`{ operator = \"and\", conditions = [...] }` and each condition is " +
+										"`{ left = { type, name }, operator, right = { type, value } }`, the same condition shape flows use. " +
+										"Up to 10 groups of up to 10 conditions. The rule matches when any group's conditions all hold.",
+									PlanModifiers: []planmodifier.String{jsonSemanticEquality{}},
+									Validators:    []validator.String{guardrailConditionsJSON{}},
 								},
 							},
 						},
@@ -246,6 +260,19 @@ func (r *guardrailResource) ValidateConfig(ctx context.Context, req resource.Val
 					"An LLM-judge detection needs a prompt describing what to look for.")
 			}
 		}
+		// The service enforces both directions with a 400 at apply time; say it at plan time instead.
+		conds := rule.Detection.ConditionsJSON
+		if !conds.IsUnknown() && !rule.Detection.Method.IsUnknown() {
+			set := !conds.IsNull() && conds.ValueString() != ""
+			switch method := rule.Detection.Method.ValueString(); {
+			case method == "conditional" && !set:
+				resp.Diagnostics.AddAttributeError(p.AtName("conditions_json"), "conditions_json is required for method = \"conditional\"",
+					"A conditional detection with no conditions is rejected by the service: it must have at least one group of conditions.")
+			case method != "conditional" && set:
+				resp.Diagnostics.AddAttributeError(p.AtName("conditions_json"), "conditions_json is only allowed with method = \"conditional\"",
+					fmt.Sprintf("The service rejects conditions on a %q detection. Set method = \"conditional\", or remove conditions_json.", method))
+			}
+		}
 	}
 }
 
@@ -275,6 +302,13 @@ func (m *guardrailModel) body() (map[string]any, error) {
 			}
 			if !d.Threshold.IsNull() && !d.Threshold.IsUnknown() {
 				det["threshold"] = d.Threshold.ValueFloat64()
+			}
+			if !d.ConditionsJSON.IsNull() && d.ConditionsJSON.ValueString() != "" {
+				var c any
+				if err := json.Unmarshal([]byte(d.ConditionsJSON.ValueString()), &c); err != nil {
+					return nil, fmt.Errorf("rule %q: conditions_json is not valid JSON: %w", rule.Name.ValueString(), err)
+				}
+				det["conditions"] = c
 			}
 			out["detection"] = det
 		}
@@ -493,6 +527,7 @@ func hydrateGuardrailRules(raw []any) []guardrailRuleModel {
 				one.Detection.Threshold = types.Float64Value(f)
 			}
 			one.Detection.Keywords = stringsFromAny(d["keywords"])
+			one.Detection.ConditionsJSON = dsJSONString(d, "conditions")
 		}
 		if e, ok := rm["enforcement"].(map[string]any); ok {
 			one.Enforcement = &guardrailEnforcement{
@@ -607,6 +642,55 @@ func (flatBehaviorJSON) ValidateString(_ context.Context, req validator.StringRe
 			resp.Diagnostics.AddAttributeError(req.Path, "behavior_json is wrapped in "+k,
 				fmt.Sprintf("Put the behavior fields directly in behavior_json, without the %q wrapper: %s. "+
 					"Earlier documentation showed the wrapper, but the service rejects it.", k, hint))
+			return
+		}
+	}
+}
+
+// guardrailConditionsJSON checks the outer shape of conditions_json at plan time: an object with an
+// operator and 1 to 10 groups, each with an operator and 1 to 10 conditions. The service checks the
+// conditions themselves; this catches the structural mistakes that would otherwise surface as a 400.
+type guardrailConditionsJSON struct{}
+
+func (guardrailConditionsJSON) Description(context.Context) string {
+	return "must be a JSON object with an operator and 1 to 10 groups of 1 to 10 conditions"
+}
+
+func (v guardrailConditionsJSON) MarkdownDescription(ctx context.Context) string {
+	return v.Description(ctx)
+}
+
+func (guardrailConditionsJSON) ValidateString(_ context.Context, req validator.StringRequest, resp *validator.StringResponse) {
+	if req.ConfigValue.IsNull() || req.ConfigValue.IsUnknown() || req.ConfigValue.ValueString() == "" {
+		return
+	}
+	fail := func(detail string) {
+		resp.Diagnostics.AddAttributeError(req.Path, "Invalid conditions_json", detail+
+			` Expected { operator = "or", items = [{ operator = "and", conditions = [{ left = {...}, operator = "eq", right = {...} }] }] }.`)
+	}
+	var top map[string]any
+	if err := json.Unmarshal([]byte(req.ConfigValue.ValueString()), &top); err != nil {
+		fail("conditions_json must be a JSON object: " + err.Error() + ".")
+		return
+	}
+	if op, _ := top["operator"].(string); op == "" {
+		fail("The top level needs an operator.")
+		return
+	}
+	items, _ := top["items"].([]any)
+	if len(items) == 0 || len(items) > 10 {
+		fail(fmt.Sprintf("items must hold 1 to 10 groups, got %d.", len(items)))
+		return
+	}
+	for i, it := range items {
+		g, _ := it.(map[string]any)
+		if op, _ := g["operator"].(string); op == "" {
+			fail(fmt.Sprintf("Group %d needs an operator.", i+1))
+			return
+		}
+		conds, _ := g["conditions"].([]any)
+		if len(conds) == 0 || len(conds) > 10 {
+			fail(fmt.Sprintf("Group %d must hold 1 to 10 conditions, got %d.", i+1, len(conds)))
 			return
 		}
 	}

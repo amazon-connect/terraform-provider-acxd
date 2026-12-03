@@ -75,7 +75,7 @@ mkdir acxd-quickstart && cd acxd-quickstart
 cat > main.tf <<'EOF'
 terraform {
   required_providers {
-    acxd = { source = "amazon-connect/acxd", version = "1.1.1" }
+    acxd = { source = "amazon-connect/acxd", version = "1.2.0" }
   }
 }
 

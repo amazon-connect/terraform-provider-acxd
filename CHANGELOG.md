@@ -11,6 +11,15 @@ Renaming or retyping an attribute breaks existing state and is a major-version c
 
 ## [Unreleased]
 
+## [1.2.0] - 2026-12-03
+
+### Added
+
+- `acxd_guardrail`: conditional detection. `method = "conditional"` with the new `conditions_json`
+  matches a rule on conversation data, as an OR of up to 10 groups that each AND up to 10 conditions,
+  in the same condition shape flows use. A conditional rule without conditions, or conditions on any
+  other method, fails at plan time with the service's rule rather than at apply.
+
 ## [1.1.1] - 2026-12-02
 
 ### Fixed
