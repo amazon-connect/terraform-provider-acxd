@@ -77,7 +77,7 @@ Two more things worth agreeing before the second person starts:
 ```sh
 git clone https://github.com/amazon-connect/terraform-provider-acxd.git
 cd terraform-provider-acxd
-./scripts/install.sh            # newest release; or pin one: ./scripts/install.sh v1.2.0
+./scripts/install.sh            # newest release; or pin one: ./scripts/install.sh v1.2.2
 ```
 
 The project does not publish prebuilt binaries. The script fetches the release's tagged source
@@ -106,7 +106,7 @@ terraform {
 Terraform searches as an *implied local mirror*, so `terraform init` resolves it normally and writes a
 lock file.
 
-`terraform init` will say `Installed amazon-connect/acxd v1.2.0 (unauthenticated)` and warn about
+`terraform init` will say `Installed amazon-connect/acxd v1.2.2 (unauthenticated)` and warn about
 `Incomplete lock file information`. **Both are expected.** Terraform verifies signatures only for
 providers installed from a registry; from a local mirror it computes the hash itself, which is why
 `install.sh` verifies the source before building it.

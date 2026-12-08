@@ -63,8 +63,9 @@ resource "acxd_programmatic_user" "read_only_reporter" {
   ]
 }
 
-# ACCOUNT-WIDE — the blunt option. `administrator` is full access to EVERY workspace plus the CxN
-# admin APIs, so prefer workspace_roles unless the identity genuinely needs that reach. Thirteen of
+# ACCOUNT-WIDE — the blunt option. `administrator` is full access to EVERY workspace plus the
+# account administration operations (users, roles, programmatic users, API tokens and
+# workspaces), so prefer workspace_roles unless the identity genuinely needs that reach. Thirteen of
 # the fifteen identities on the account we tested use this, which is worth knowing before you add a
 # fourteenth.
 resource "acxd_programmatic_user" "break_glass" {
@@ -86,7 +87,7 @@ resource "acxd_programmatic_user" "break_glass" {
 
 ### Optional
 
-- `account_role` (String) Account-level role: `administrator` — **full access to every workspace plus the CxN admin APIs**. The only accepted value, and the blunt option: prefer `workspace_roles` unless the identity genuinely needs account-wide reach. Mutually exclusive with `workspace_roles`.
+- `account_role` (String) Account-level role: `administrator` — **full access to every workspace plus the account administration operations (users, roles, programmatic users, API tokens and workspaces)**. The only accepted value, and the blunt option: prefer `workspace_roles` unless the identity genuinely needs account-wide reach. Mutually exclusive with `workspace_roles`.
 - `workspace_id` (String) Workspace this resource lives in, sent as `x-workspace-id`. Defaults to the provider's `workspace_id`; set it here to place this resource in a different workspace, which is how one configuration can span several — including a workspace created by `acxd_workspace` **in the same apply**.
 
 **Changing this forces replacement.** The API has no move-between-workspaces operation, and a workspace is the tenancy boundary, so a different workspace means a different object. Terraform destroys and recreates rather than updating in place.

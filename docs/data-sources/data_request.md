@@ -58,8 +58,8 @@ output "get_policy_type" {
 
 - `description` (String) Human description as stored, max 200 characters. Null when the data-request has none.
 - `id` (String) Same as `data_request_id`.
-- `request_schema` (String) JSON Schema for the request payload, exactly as stored. NOTE: if this still contains the non-standard `isSensitive` keyword, the runtime AJV strict-mode validator will throw at conversation time — the provider only strips it on write.
-- `response_schema` (String) JSON Schema for the response, exactly as stored. Same `isSensitive` caveat as `request_schema`.
+- `request_schema` (String) JSON Schema for the request payload, exactly as stored, including any `isSensitive` marks.
+- `response_schema` (String) JSON Schema for the response, exactly as stored, including any `isSensitive` marks.
 - `sensitive` (Boolean) Whether the SDK flags this data-request's payload as sensitive.
 - `type` (String) Data-request field type (e.g. `object`).
 - `webhook_json` (String, Sensitive) Webhook config as JSON (`{implementation, method, version, sendContext, environments{…}}`). Marked sensitive: `environments.*.headers[]` typically holds shared secrets.

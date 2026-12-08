@@ -4,61 +4,8 @@
 package client
 
 import (
-	"encoding/json"
-	"reflect"
 	"testing"
 )
-
-// --- StripSchemaKeyword ------------------------------------------------------
-
-func TestStripSchemaKeyword_removesNestedKeyword(t *testing.T) {
-	// A schema shaped like the Studio-exported ones that broke the AJV validator:
-	// isSensitive on the root, on nested object properties, and inside array items.
-	in := `{
-      "type": "object",
-      "isSensitive": false,
-      "properties": {
-        "verified": { "type": "boolean", "isSensitive": true },
-        "policies": {
-          "type": "array",
-          "items": { "type": "object", "isSensitive": true, "properties": {
-            "policyId": { "type": "string", "isSensitive": true }
-          }}
-        }
-      }
-    }`
-	var v any
-	if err := json.Unmarshal([]byte(in), &v); err != nil {
-		t.Fatalf("bad fixture: %v", err)
-	}
-	out := StripSchemaKeyword(v, "isSensitive")
-
-	// Walk the result: no "isSensitive" key may survive anywhere.
-	if n := countKey(out, "isSensitive"); n != 0 {
-		t.Fatalf("expected 0 isSensitive keys after strip, found %d", n)
-	}
-	// And the legitimate structure must be untouched.
-	if countKey(out, "type") == 0 || countKey(out, "properties") == 0 {
-		t.Fatalf("strip removed legitimate keys: %#v", out)
-	}
-}
-
-func TestStripSchemaKeyword_idempotentAndSafeOnCleanSchema(t *testing.T) {
-	in := map[string]any{"type": "object", "properties": map[string]any{"x": map[string]any{"type": "string"}}}
-	once := StripSchemaKeyword(deepCopy(in), "isSensitive")
-	twice := StripSchemaKeyword(once, "isSensitive")
-	if !reflect.DeepEqual(in, twice) {
-		t.Fatalf("strip mutated a clean schema:\n in=%#v\n out=%#v", in, twice)
-	}
-}
-
-func TestStripSchemaKeyword_scalarsPassThrough(t *testing.T) {
-	for _, v := range []any{"s", 3.0, true, nil} {
-		if got := StripSchemaKeyword(v, "isSensitive"); !reflect.DeepEqual(got, v) {
-			t.Fatalf("scalar %v changed to %v", v, got)
-		}
-	}
-}
 
 // --- NormalizeNodes ----------------------------------------------------------
 
@@ -170,30 +117,3 @@ func keysOf(m map[string]any) []string {
 // New's endpoint/stage resolution and its required-field errors are covered in
 // endpoint_test.go, which keeps the two entry points (the `endpoint` attribute and
 // ACXD_SDK_URL) tabled together.
-
-// --- helpers -----------------------------------------------------------------
-
-func countKey(v any, key string) int {
-	n := 0
-	switch t := v.(type) {
-	case map[string]any:
-		if _, ok := t[key]; ok {
-			n++
-		}
-		for _, sub := range t {
-			n += countKey(sub, key)
-		}
-	case []any:
-		for _, sub := range t {
-			n += countKey(sub, key)
-		}
-	}
-	return n
-}
-
-func deepCopy(v any) any {
-	b, _ := json.Marshal(v)
-	var out any
-	_ = json.Unmarshal(b, &out)
-	return out
-}

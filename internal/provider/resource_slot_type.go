@@ -10,6 +10,8 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/boolplanmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 )
 
@@ -56,10 +58,18 @@ func (r *slotTypeResource) Schema(_ context.Context, _ resource.SchemaRequest, r
 			// silent, overriding the prior state value — so an imported slot type carrying
 			// `sensitive = true` would plan false and Update would PATCH the redaction OFF.
 			// Create/Update resolve the value instead, which leaves the server authoritative.
+			//
+			// UseNonNullStateForUnknown is what keeps it authoritative on update. Without it, any
+			// other change to the resource plans an omitted `sensitive` as unknown, body() sent that
+			// as false, and an unrelated edit switched off redaction the console or an import had set.
+			// Not UseStateForUnknown: that one also copies a NULL state value into the plan, which is
+			// what import leaves when the service's response omits `sensitive`, and Update's
+			// resolution to false would then fail the apply as an inconsistent result.
 			"sensitive": schema.BoolAttribute{
 				Optional:            true,
 				Computed:            true,
-				MarkdownDescription: "Whether values captured into this slot are redacted in transcripts and logs. `false` when omitted on create; afterwards the server's value is adopted on read.",
+				PlanModifiers:       []planmodifier.Bool{boolplanmodifier.UseNonNullStateForUnknown()},
+				MarkdownDescription: "Whether values captured into this slot are redacted in transcripts and logs. Omitted on create, it is `false`. On an existing slot type, omitting it keeps the current value, including one set in the console. A change to `workspace_id` replaces the slot type, and the plan refuses that while the slot type is sensitive and this attribute is omitted. A replacement Terraform forces by itself, through `-replace`, `replace_triggered_by` or a taint, creates the slot type from configuration alone, so set `true` explicitly wherever redaction matters, and `false` to turn it off. The server's value is adopted on read.",
 			},
 			"values": schema.ListNestedAttribute{
 				Required:            true,
@@ -102,7 +112,11 @@ func (m *slotTypeModelRes) body() map[string]any {
 		vals = append(vals, entry)
 	}
 	out := map[string]any{"slotTypeId": m.SlotTypeID.ValueString(), "values": vals}
-	if !m.Sensitive.IsNull() {
+	// Never send an unknown as a value. The service stores a missing `sensitive` as false on create,
+	// and stored it as false on update too until a service fix (measured live 2026-12-02; kept on
+	// update in ca-central-1 by 2026-12-08). So the plan modifier above, which puts the state value
+	// into the plan, is what keeps redaction on, against either version of the service.
+	if !m.Sensitive.IsNull() && !m.Sensitive.IsUnknown() {
 		out["sensitive"] = m.Sensitive.ValueBool()
 	}
 	if m.Description.ValueString() != "" {
@@ -292,10 +306,11 @@ func (r *slotTypeResource) Update(ctx context.Context, req resource.UpdateReques
 		return
 	}
 	m.ID = m.SlotTypeID
-	// `sensitive` is Optional+Computed: if the config omits it the plan value is
-	// UNKNOWN, and the framework rejects an unknown value after apply ("Provider
-	// returned invalid result object after apply"). Resolve it to a concrete value.
-	// Same class of bug as the language_codes Computed-list issue.
+	// `sensitive` is Optional+Computed. With the config silent, the plan carries the prior state
+	// value, or unknown when there is none (null state, as an import can leave), and the framework
+	// rejects an unknown value after apply ("Provider returned invalid result object after apply").
+	// Resolve an unknown or null to a concrete value. Same class of bug as the language_codes
+	// Computed-list issue.
 	if m.Sensitive.IsUnknown() || m.Sensitive.IsNull() {
 		m.Sensitive = types.BoolValue(false)
 	}

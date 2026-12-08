@@ -84,8 +84,8 @@ func (p *acxdProvider) Schema(_ context.Context, _ provider.SchemaRequest, resp 
 					"token — **not** the browser JWT, which is rejected with `401 Unauthorized`.\n\n" +
 					"**It does not expire**, so a `401` is nearly always a `workspace_id` the token cannot " +
 					"reach or a `region` mismatch rather than a stale credential; all three failures look " +
-					"identical. Issuing one still requires an interactive browser session — headless " +
-					"issuance is the outstanding launch dependency.\n\n" +
+					"identical. The first token is issued in the Amazon Connect console; after that, an " +
+					"account-administrator token can issue more through the API (`CreateApiToken`).\n\n" +
 					"Like `endpoint`, an empty string counts as supplied and does not fall back to the " +
 					"environment; use `null` for that. Env: `ACXD_SDK_API_TOKEN`.",
 			},
@@ -276,6 +276,14 @@ func preflight(ctx context.Context, c *client.Client, configuredRegion string, d
 	}
 	res, err := c.Do(ctx, "GET", "/sdk/team", nil)
 	if err != nil {
+		// A VALID TOKEN THAT IS NOT AN ACCOUNT ADMINISTRATOR. `GET /sdk/team` is one of the
+		// service's administrator-only routes, and it answers any other caller with 403 "This
+		// operation requires administrator access." That proves the token and the workspace are
+		// fine, so there is nothing to warn about: a workspace-scoped or read-only token reaches
+		// every resource route. The check simply cannot run for such a token.
+		if requiresAdministrator(res) {
+			return
+		}
 		if isAuthDenial(res, err) {
 			// A WARNING, NOT AN ERROR, and the distinction was found by running the README's own
 			// quickstart. An error here makes the provider refuse to do anything at configure
@@ -330,6 +338,13 @@ func preflight(ctx context.Context, c *client.Client, configuredRegion string, d
 				"and it means the provider is writing somewhere other than the region this "+
 				"configuration names.", configuredRegion, r, arn, configuredRegion))
 	}
+}
+
+// requiresAdministrator reports the service's answer to a valid caller on an administrator-only
+// route, which is a 403 that names administrator access.
+func requiresAdministrator(res *client.Response) bool {
+	return res != nil && res.Status == 403 &&
+		strings.Contains(strings.ToLower(string(res.Raw)), "requires administrator access")
 }
 
 // regionFromARN pulls the region out of an ARN's fourth colon-separated field, or "" if it is not

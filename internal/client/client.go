@@ -767,29 +767,6 @@ func truncate(s string, n int) string {
 
 // ---- Write-time normalizers ------------------------------------
 
-// StripSchemaKeyword recursively removes a non-standard JSON-Schema keyword
-// (e.g. "isSensitive") from a decoded schema. The ACXD runtime validates webhook
-// responses with AJV in strict mode, which THROWS on unknown keywords → the
-// data-request escalates at runtime even though the SDK stored the schema fine.
-// Stripping client-side is the verified fix (?).
-func StripSchemaKeyword(v any, keyword string) any {
-	switch t := v.(type) {
-	case map[string]any:
-		delete(t, keyword)
-		for k, sub := range t {
-			t[k] = StripSchemaKeyword(sub, keyword)
-		}
-		return t
-	case []any:
-		for i, sub := range t {
-			t[i] = StripSchemaKeyword(sub, keyword)
-		}
-		return t
-	default:
-		return v
-	}
-}
-
 // NormalizeNodes ensures every flow node in a UUID→node map carries the fields
 // the SDK flow validator requires:
 // - messages: [] present on every node (i18n build step iterates node.messages)

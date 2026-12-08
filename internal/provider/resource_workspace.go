@@ -150,7 +150,7 @@ func (r *workspaceResource) Schema(_ context.Context, _ resource.SchemaRequest, 
 			},
 			"updated_at": schema.StringAttribute{Computed: true, MarkdownDescription: "Service-assigned last-modification timestamp."},
 			"updated_by": schema.StringAttribute{Computed: true, MarkdownDescription: "Principal the service recorded for the last modification. Null when it reports none."},
-			// ALWAYS NULL NOW. This was the internal CxN application DDB schema version (e.g.
+			// ALWAYS NULL NOW. This was the service's internal record schema version (e.g.
 			// "v2") — never customer-meaningful — and it was removed from both the model and the
 			// handler. Verified: the record returns
 			// only createdAt, name, tags, updatedAt and workspaceId.

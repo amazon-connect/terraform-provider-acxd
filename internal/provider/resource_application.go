@@ -21,6 +21,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/types"
+	"github.com/hashicorp/terraform-plugin-framework/types/basetypes"
 	"github.com/hashicorp/terraform-plugin-log/tflog"
 )
 
@@ -126,8 +127,13 @@ func settingsFrontDoorError(typedSet, jsonSet bool) error {
 
 // ValidateConfig surfaces the front-door rule at plan time instead of mid-apply.
 func (r *applicationResource) ValidateConfig(ctx context.Context, req resource.ValidateConfigRequest, resp *resource.ValidateConfigResponse) {
-	var m applicationModel
-	resp.Diagnostics.Append(req.Config.Get(ctx, &m)...)
+	// `settings` as an object, not into *applicationSettingsModel: an object from a variable, a module
+	// input or another resource is unknown during validate and plan, which a struct pointer cannot hold
+	// ("Value Conversion Error").
+	var settings types.Object
+	var settingsJSON types.String
+	resp.Diagnostics.Append(req.Config.GetAttribute(ctx, path.Root("settings"), &settings)...)
+	resp.Diagnostics.Append(req.Config.GetAttribute(ctx, path.Root("settings_json"), &settingsJSON)...)
 	if resp.Diagnostics.HasError() {
 		return
 	}
@@ -137,13 +143,18 @@ func (r *applicationResource) ValidateConfig(ctx context.Context, req resource.V
 	// — and such a value is UNKNOWN during the plan that creates the knowledge base. Treating
 	// unknown as unset made this validator report "one of `settings` or `settings_json` must be
 	// set" for a config that plainly sets it, and ValidateResourceConfig runs on plan as well as
-	// validate, so `terraform plan` could not even be reached. An unknown string is a value the
+	// validate, so `terraform plan` could not even be reached. An unknown value is a value the
 	// user wrote; only null or "" is an absence.
-	jsonSet := !m.SettingsJSON.IsNull() && (m.SettingsJSON.IsUnknown() || m.SettingsJSON.ValueString() != "")
-	if err := settingsFrontDoorError(m.Settings != nil, jsonSet); err != nil {
+	jsonSet := !settingsJSON.IsNull() && (settingsJSON.IsUnknown() || settingsJSON.ValueString() != "")
+	if err := settingsFrontDoorError(!settings.IsNull(), jsonSet); err != nil {
 		resp.Diagnostics.AddError("Invalid application settings", err.Error())
 	}
-	warnOnEmptyDefaultFlows(m.Settings, &resp.Diagnostics)
+	if !settings.IsNull() && fullyKnown(ctx, settings) {
+		var s applicationSettingsModel
+		if diags := settings.As(ctx, &s, basetypes.ObjectAsOptions{}); !diags.HasError() {
+			warnOnEmptyDefaultFlows(&s, &resp.Diagnostics)
+		}
+	}
 }
 
 // warnOnEmptyDefaultFlows catches the one mistake in this schema that is otherwise UNDETECTABLE

@@ -80,50 +80,82 @@ type flowFinding struct {
 
 // ValidateConfig runs the flow-local checks at plan time.
 func (r *flowResource) ValidateConfig(ctx context.Context, req resource.ValidateConfigRequest, resp *resource.ValidateConfigResponse) {
-	var m flowModel
-	resp.Diagnostics.Append(req.Config.Get(ctx, &m)...)
-	if resp.Diagnostics.HasError() {
+	// Attribute by attribute, not into flowModel: `slot_types` is a []slotTypeModel there, and a list
+	// from a variable, a module input or another resource is unknown during validate and plan, which a
+	// Go slice cannot hold ("Value Conversion Error").
+	var codes, slots types.List
+	var main, nodes types.String
+	var untrained types.Bool
+	d := &resp.Diagnostics
+	d.Append(req.Config.GetAttribute(ctx, path.Root("language_codes"), &codes)...)
+	d.Append(req.Config.GetAttribute(ctx, path.Root("main_language_code"), &main)...)
+	d.Append(req.Config.GetAttribute(ctx, path.Root("nodes_json"), &nodes)...)
+	d.Append(req.Config.GetAttribute(ctx, path.Root("untrained"), &untrained)...)
+	d.Append(req.Config.GetAttribute(ctx, path.Root("slot_types"), &slots)...)
+	if d.HasError() {
 		return
 	}
 	// The main language must be one of the flow's languages. Checked here, before the nodes_json
 	// early return below, so `terraform validate` reports it whatever nodes_json holds, and only
 	// when both values are written in configuration: a main language the default or the flow's
 	// current value supplies is judged by ModifyPlan instead, which can see them.
-	if codes, ok := knownListStrings(m.LanguageCodes); ok && isKnown(m.MainLanguage) &&
-		!slices.Contains(codes, m.MainLanguage.ValueString()) {
-		resp.Diagnostics.AddAttributeError(path.Root("language_codes"), flowMainNotListedSummary,
-			flowMainNotListedDetail(m.MainLanguage.ValueString(), "", codes))
+	if langs, ok := knownListStrings(codes); ok && isKnown(main) && !slices.Contains(langs, main.ValueString()) {
+		d.AddAttributeError(path.Root("language_codes"), flowMainNotListedSummary,
+			flowMainNotListedDetail(main.ValueString(), "", langs))
 	}
 	// Unknown at plan time is the normal case for a `nodes_json` built from other resources'
 	// attributes. Nothing to check, and complaining would make the provider unusable with
 	// interpolation.
-	if m.NodesJSON.IsNull() || m.NodesJSON.IsUnknown() || m.NodesJSON.ValueString() == "" {
+	if !isKnown(nodes) || nodes.ValueString() == "" {
 		return
 	}
-	declared := declaredSlotTypeNames(&m)
-	for _, f := range validateFlowGraph(m.NodesJSON.ValueString(), declared, m.Untrained.ValueBool()) {
+	// The graph check needs every declared slot name; with any of them unknown it cannot tell a
+	// reference to a slot from a typo, so it waits until they are known.
+	declared, ok := declaredSlotNames(slots)
+	if !ok {
+		return
+	}
+	for _, f := range validateFlowGraph(nodes.ValueString(), declared, untrained.ValueBool()) {
 		if f.fatal {
-			resp.Diagnostics.AddAttributeError(path.Root("nodes_json"), f.summary, f.detail)
+			d.AddAttributeError(path.Root("nodes_json"), f.summary, f.detail)
 			continue
 		}
-		resp.Diagnostics.AddAttributeWarning(path.Root("nodes_json"), f.summary, f.detail)
+		d.AddAttributeWarning(path.Root("nodes_json"), f.summary, f.detail)
 	}
 }
 
 // declaredSlotTypeNames collects what the flow says it can elicit. A slot type entry carries both
 // `name` and `type` and live data has them equal, so both are accepted rather than guessing which one
 // a user_choice node matches against.
-func declaredSlotTypeNames(m *flowModel) map[string]bool {
+// declaredSlotNames is the set of slot names and types a flow declares, and ok=false when the list or
+// any name or type in it is unknown.
+func declaredSlotNames(slots types.List) (map[string]bool, bool) {
 	out := map[string]bool{}
-	for _, st := range m.SlotTypes {
-		if v := st.Name.ValueString(); v != "" {
-			out[v] = true
+	if slots.IsNull() {
+		return out, true
+	}
+	if slots.IsUnknown() {
+		return nil, false
+	}
+	for _, el := range slots.Elements() {
+		obj, ok := el.(types.Object)
+		if !ok || obj.IsNull() {
+			continue
 		}
-		if v := st.Type.ValueString(); v != "" {
-			out[v] = true
+		if obj.IsUnknown() {
+			return nil, false
+		}
+		for _, key := range []string{"name", "type"} {
+			v, _ := obj.Attributes()[key].(types.String)
+			if v.IsUnknown() {
+				return nil, false
+			}
+			if v.ValueString() != "" {
+				out[v.ValueString()] = true
+			}
 		}
 	}
-	return out
+	return out, true
 }
 
 // validateFlowGraph is the whole checker, taking plain values so it is testable directly.

@@ -12,6 +12,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/boolplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/types"
@@ -20,8 +21,12 @@ import (
 // dataRequestResource manages an ACXD data-request (external webhook, inline, etc).
 //
 // Encoded gotchas:
-// - request/response schemas are stripped of the non-standard `isSensitive`
-// keyword on write, so the runtime AJV strict-mode validator doesn't throw.
+// - request/response schemas are sent as written, `isSensitive` included. The runtime redacts a
+// logged payload whose schema marks anything `isSensitive: true` (measured live 2026-12-04). It
+// used to be stripped on write because, in August 2026, the runtime's strict validator rejected
+// it; the runtime now removes the keyword itself before validating, so stripping only removed
+// the redaction. Update keeps an `isSensitive` the configuration leaves out (see
+// data_request_sensitive.go).
 // - `webhook.version` is accepted and kept in state, but the SERVICE IGNORES IT.
 // The SDK does not support a version field at all. So
 // this is not a provider workaround for a dropped field, as it was once
@@ -51,6 +56,7 @@ type dataRequestModel struct {
 	WebhookJSON    types.String  `tfsdk:"webhook_json"`
 	RequestSchema  types.String  `tfsdk:"request_schema"`
 	ResponseSchema types.String  `tfsdk:"response_schema"`
+	Sensitive      types.Bool    `tfsdk:"sensitive"`
 }
 
 func (r *dataRequestResource) Metadata(_ context.Context, req resource.MetadataRequest, resp *resource.MetadataResponse) {
@@ -59,7 +65,7 @@ func (r *dataRequestResource) Metadata(_ context.Context, req resource.MetadataR
 
 func (r *dataRequestResource) Schema(_ context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
 	resp.Schema = schema.Schema{
-		MarkdownDescription: "An ACXD data-request. Request/response schemas are cleaned of the non-standard `isSensitive` keyword on write.",
+		MarkdownDescription: "An ACXD data-request.",
 		Attributes: map[string]schema.Attribute{
 			"workspace_id": workspaceIDAttribute(),
 			"id": schema.StringAttribute{
@@ -124,13 +130,30 @@ func (r *dataRequestResource) Schema(_ context.Context, _ resource.SchemaRequest
 			},
 			"request_schema": schema.StringAttribute{
 				Optional:            true,
-				MarkdownDescription: "JSON Schema for the request payload, normalized to the form the runtime accepts (`isSensitive` is not part of it).",
+				MarkdownDescription: "JSON Schema for the request payload, sent as written. Marking any property `isSensitive = true` redacts the logged request payload. On an existing data request, an `isSensitive` the configuration leaves out keeps the current value, including one set in the console.",
 				PlanModifiers:       []planmodifier.String{jsonSemanticEquality{}},
 			},
 			"response_schema": schema.StringAttribute{
 				Optional:            true,
-				MarkdownDescription: "JSON Schema for the response, normalized to the form the runtime accepts (`isSensitive` is not part of it).",
+				MarkdownDescription: "JSON Schema for the response, sent as written. Marking a property `isSensitive = true` redacts the logged response payload and that value wherever it is used later in the conversation. On an existing data request, an `isSensitive` the configuration leaves out keeps the current value, including one set in the console.",
 				PlanModifiers:       []planmodifier.String{jsonSemanticEquality{}},
+			},
+			// Optional+Computed with the server authoritative, like acxd_slot_type `sensitive`. The
+			// service stores a PATCH that leaves `sensitive` out as false (measured live 2026-12-04),
+			// so before this attribute existed every update turned off a flag set in the console.
+			// UseNonNullStateForUnknown carries the adopted value into an update's plan; Update
+			// falls back to the service's current value when there is none to carry.
+			"sensitive": schema.BoolAttribute{
+				Optional:      true,
+				Computed:      true,
+				PlanModifiers: []planmodifier.Bool{boolplanmodifier.UseNonNullStateForUnknown()},
+				MarkdownDescription: "The service's sensitivity flag for this data request's payload. Omitted on create, it is " +
+					"`false`. On an existing data request, omitting it keeps the current value, including one set in the " +
+					"console. A change to `workspace_id` replaces the data request, and the plan refuses that while the " +
+					"data request is sensitive and this attribute is omitted. A replacement Terraform forces by itself, " +
+					"through `-replace`, `replace_triggered_by` or a taint, creates the data request from configuration " +
+					"alone, so set `true` explicitly wherever it matters, and `false` to turn it off. The server's value " +
+					"is adopted on read.",
 			},
 		},
 	}
@@ -143,7 +166,7 @@ func (r *dataRequestResource) Configure(_ context.Context, req resource.Configur
 	r.c = req.ProviderData.(*client.Client)
 }
 
-// body builds the SDK request body, applying the isSensitive strip.
+// body builds the SDK request body.
 func (m *dataRequestModel) body() (map[string]any, error) {
 	out := map[string]any{"dataRequestId": m.DataRequestID.ValueString()}
 	if m.Type.ValueString() != "" {
@@ -166,7 +189,12 @@ func (m *dataRequestModel) body() (map[string]any, error) {
 		if err := json.Unmarshal([]byte(raw.ValueString()), &sc); err != nil {
 			return nil, fmt.Errorf("%s is not valid JSON: %w", key, err)
 		}
-		out[key] = client.StripSchemaKeyword(sc, "isSensitive")
+		out[key] = sc
+	}
+	// Never send an unknown as a value, and never send a null as false: the service stores a
+	// missing `sensitive` as false, so Update resolves it to the current value before this runs.
+	if isKnown(m.Sensitive) {
+		out["sensitive"] = m.Sensitive.ValueBool()
 	}
 	return out, nil
 }
@@ -186,11 +214,21 @@ func (r *dataRequestResource) Create(ctx context.Context, req resource.CreateReq
 		resp.Diagnostics.AddError("Invalid data_request", err.Error())
 		return
 	}
-	if _, err := c.Do(ctx, "POST", "/sdk/data-requests", body); err != nil {
+	res, err := c.Do(ctx, "POST", "/sdk/data-requests", body)
+	if err != nil {
 		resp.Diagnostics.AddError("Create data_request failed", err.Error())
 		return
 	}
 	m.ID = m.DataRequestID
+	// Omitted on create, the service stores false. Take its answer when it gives one.
+	if !isKnown(m.Sensitive) {
+		m.Sensitive = types.BoolValue(false)
+		if res != nil {
+			if v, ok := res.Body["sensitive"].(bool); ok {
+				m.Sensitive = types.BoolValue(v)
+			}
+		}
+	}
 	// `type` is Computed, so it must never reach the state write unknown. Resolving it to the
 	// same value body() just sent is what keeps the default on the write path instead of in the
 	// schema — see the schema comment for why a schema Default would be destructive here.
@@ -226,6 +264,10 @@ func (r *dataRequestResource) Read(ctx context.Context, req resource.ReadRequest
 	m.ID = m.DataRequestID
 	if t, ok := res.Body["type"].(string); ok && t != "" {
 		m.Type = types.StringValue(t)
+	}
+	// Adopted on every read, so a flag set in the console shows in the plan and is kept on update.
+	if v, ok := res.Body["sensitive"].(bool); ok {
+		m.Sensitive = types.BoolValue(v)
 	}
 	// EXCEPTION — import: with no prior state the JSON blobs are empty, which makes
 	// the first plan show a spurious diff. Hydrate them from the API so an imported
@@ -290,11 +332,30 @@ func (r *dataRequestResource) Update(ctx context.Context, req resource.UpdateReq
 	}
 	m.Webhook.withWriteOnlyFrom(cfg.Webhook)
 	c := scopedClient(r.c, m.WorkspaceID)
+	// The service stores what a PATCH leaves out as unset: `sensitive` becomes false and a header
+	// without `sensitive` loses the flag (measured live 2026-12-04). Read the current record first
+	// so an update keeps what the configuration does not set. Fail closed: without the current
+	// record, this update could turn those flags off.
+	cur, err := c.Do(ctx, "GET", "/sdk/data-requests/"+m.DataRequestID.ValueString(), nil)
+	if err != nil {
+		resp.Diagnostics.AddError("Update data_request failed",
+			"Could not read the data request's current settings, which the update must keep: "+err.Error())
+		return
+	}
+	if !isKnown(m.Sensitive) {
+		m.Sensitive = types.BoolValue(false)
+		if v, ok := cur.Body["sensitive"].(bool); ok {
+			m.Sensitive = types.BoolValue(v)
+		}
+	}
 	body, err := m.body()
 	if err != nil {
 		resp.Diagnostics.AddError("Invalid data_request", err.Error())
 		return
 	}
+	keepHeaderSensitivity(body["webhook"], cur.Body["webhook"])
+	keepSchemaSensitivity(body["requestSchema"], cur.Body["requestSchema"])
+	keepSchemaSensitivity(body["responseSchema"], cur.Body["responseSchema"])
 	if _, err := c.Do(ctx, "PATCH", "/sdk/data-requests/"+m.DataRequestID.ValueString(), body); err != nil {
 		resp.Diagnostics.AddError("Update data_request failed", err.Error())
 		return
