@@ -130,19 +130,16 @@ persist a live credential into Terraform state, which usually lives in a shared 
 readable by anyone who can run the pipeline. Mint tokens out of band and keep them in a
 secret store.
 
-~> **Issuing a token needs a browser once; running unattended afterwards does not.** There
-is no API to mint the first token — `CreateApiToken` on the CxN gateway needs an
-interactive session — so provisioning a pipeline is a manual step. But an `acxd_live_…`
-token **does not expire**, so CI holds it as a stored secret and runs unattended from
-then on. Do not confuse the two credentials: the browser JWT is not the token, and
-pasting it gets a `401`.
+~> **Issuing the first token needs the console; running unattended afterwards does not.**
+The API operation that issues tokens, `CreateApiToken`
+(`POST /sdk/programmatic-users/{userId}/api-tokens`), only accepts a caller that already holds
+an account-administrator token, so the first token is issued in the Amazon Connect console.
+After that, an administrator token can issue more through the API. An `acxd_live_…` token
+**does not expire**, so CI holds it as a stored secret and runs unattended from then on. Do not
+confuse the two credentials: the console's browser session is not the token, and pasting it
+gets a `401`.
 
-**The outstanding ask is SigV4.** The prod gateway is now
-`api.acxd.connect.<region>.amazonaws.com` — a standard AWS service endpoint shape, and
-standard AWS endpoints authenticate with SigV4. IAM auth looks like the intended
-destination rather than a wish, and it is the change that would make this provider
-straightforwardly adoptable. If it lands, the provider needs an auth-mode switch and
-`api_token` becomes the legacy path.
+The API authenticates with this API key alone; it has no IAM (SigV4) option.
 
 ## Endpoint selection
 
@@ -167,7 +164,7 @@ to tell them apart, rather than letting every resource fail separately.
 
 - `api_token` (String, Sensitive) ACXD SDK API token, sent as `x-api-key`. An `acxd_live_…` API token — **not** the browser JWT, which is rejected with `401 Unauthorized`.
 
-**It does not expire**, so a `401` is nearly always a `workspace_id` the token cannot reach or a `region` mismatch rather than a stale credential; all three failures look identical. Issuing one still requires an interactive browser session — headless issuance is the outstanding launch dependency.
+**It does not expire**, so a `401` is nearly always a `workspace_id` the token cannot reach or a `region` mismatch rather than a stale credential; all three failures look identical. The first token is issued in the Amazon Connect console; after that, an account-administrator token can issue more through the API (`CreateApiToken`).
 
 Like `endpoint`, an empty string counts as supplied and does not fall back to the environment; use `null` for that. Env: `ACXD_SDK_API_TOKEN`.
 - `endpoint` (String) Explicit SDK gateway base URL, for a private stage the region rule does not cover: an absolute `http`/`https` URL including any stage path. **Overrides `region`.**
@@ -399,7 +396,7 @@ apply.
   There is no first-class way to confirm a release from Terraform today. The only place
   the serving `buildId` is reported at all is `POST /sdk/logs/query` after a real
   conversation — and that surface has itself returned zero events for conversations that
-  demonstrably ran (ticket c1a16132), with no documented way to distinguish ingestion lag
+  demonstrably ran, with no documented way to distinguish ingestion lag
   from stalled ingestion. Treat an empty log query as inconclusive rather than as
   confirmation of anything.
 
@@ -441,6 +438,12 @@ apply.
 | [`acxd_analytics_tag`](resources/analytics_tag.md) | Yes |
 | [`acxd_secret`](resources/secret.md) | Yes (no import step — the API never returns the value) |
 | [`acxd_knowledge_base_document`](resources/knowledge_base_document.md) | Yes |
+| [`acxd_knowledge_base_publication`](resources/knowledge_base_publication.md) | Yes |
+| [`acxd_live_sync_script`](resources/live_sync_script.md) | Yes |
+| [`acxd_live_sync_script_build`](resources/live_sync_script_build.md) | Yes |
+| [`acxd_live_sync_script_deployment`](resources/live_sync_script_deployment.md) | Yes |
+| [`acxd_programmatic_user`](resources/programmatic_user.md) | Yes |
+| [`acxd_role`](resources/role.md) | Yes |
 | [`acxd_workspace`](resources/workspace.md) | Yes — create, read, import, in-place update and delete, exercised against a live **prod** workspace. No acceptance test on purpose: the collection holds colleagues' tenancies, so the sweeper is barred from it |
 
 ## Data Sources
@@ -449,22 +452,20 @@ Data sources read existing resources without adopting them into Terraform state.
 Use them to reference something built in the ACXD console, or owned by another
 configuration.
 
-All seven read real objects in `datasource_acc_test.go`, run against a live workspace on
-flow, application by `id` and by `name`, the applications list, the workspaces
-list, knowledge base by `name`, data request, and slot type. The name lookups are covered, and
-they read objects created by other paths (SDK scripts and the console) rather than
-fixtures the test wrote itself, which is what makes them a test of the read mapping.
+Eight of them have an acceptance test that reads real objects in a live workspace: flow,
+application by `id` and by `name`, the applications list, knowledge base by `name`, data
+request, slot type, application build diff and application preflight. The name lookups read
+objects created by other paths (SDK scripts and the console) rather than fixtures the test wrote
+itself, which is what makes them a test of the read mapping. The other thirteen have no acceptance
+test.
 
-~> Two behaviors are **not** covered by that run. The ambiguous-name error (described
-below) has no test at all, live or otherwise — it needs two objects sharing a name. And
-the ambiguous-name error still has no test.
+~> The ambiguous-name error (described below) has no test, live or otherwise: it needs two
+objects sharing a name.
 
-~> **Paging IS now exercised live**, which it was not when this page was first written. Reading
-`data.acxd_workspaces` against a real account returned **53** workspaces where a single
-unpaginated request returns 29 — so `dsListAll` demonstrably walked past the first page. That run also
-found the reverse: a count taken from one hand-rolled request is a lower bound, not a total, and this
-project had 29 recorded in several places because of it. The `httptest` cases remain, and now cover a
-repeated `nextToken` (which used to truncate silently and report success) and the page cap.
+~> **Paging has no acceptance test.** Reading `data.acxd_workspaces` by hand against a large
+account has been seen to walk past the first page, but no test in the acceptance suite depends on
+it. The unit tests cover following `nextToken`, a repeated `nextToken` (which used to truncate
+silently and report success), and the page cap.
 
 Unlike the resources — which preserve state when a read is inconclusive — a data
 source **fails the plan** if it cannot resolve its target. It has no prior state to
@@ -473,15 +474,29 @@ name that matches more than one object is also an error rather than an arbitrary
 pick, because duplicate identically-named applications are a real artifact of the
 service returning 500 after a successful create.
 
-| Data source | Reads |
-|---|---|
-| [`acxd_flow`](data-sources/flow.md) | One flow, by `flow_id`. |
-| [`acxd_application`](data-sources/application.md) | One application, by `id` or `name`. |
-| [`acxd_applications`](data-sources/applications.md) | Every application in the workspace (summary fields). |
-| [`acxd_data_request`](data-sources/data_request.md) | One data request, by `data_request_id`. |
-| [`acxd_knowledge_base`](data-sources/knowledge_base.md) | One knowledge base, by `id` or `name`. |
-| [`acxd_slot_type`](data-sources/slot_type.md) | One custom slot type, by `slot_type_id`. |
-| [`acxd_workspaces`](data-sources/workspaces.md) | **Every workspace the API key can reach** — not just the configured one. Read the warning on that page before using it: on the account this was written against it returned 53 workspaces — all on the same Connect instance, most created by other people. |
+| Data source | Reads | Acceptance test |
+|---|---|---|
+| [`acxd_analytics_tag`](data-sources/analytics_tag.md) | One analytics tag, by `name`. | No |
+| [`acxd_application`](data-sources/application.md) | One application, by `id` or `name`. | Yes |
+| [`acxd_application_build_diff`](data-sources/application_build_diff.md) | The change set between two application builds. | Yes |
+| [`acxd_application_preflight`](data-sources/application_preflight.md) | An application's unresolved flow references, as data. | Yes |
+| [`acxd_applications`](data-sources/applications.md) | Every application in the workspace (summary fields). | Yes |
+| [`acxd_context_variable`](data-sources/context_variable.md) | One context variable, by `name`. | No |
+| [`acxd_data_request`](data-sources/data_request.md) | One data request, by `data_request_id`. | Yes |
+| [`acxd_flow`](data-sources/flow.md) | One flow, by `flow_id`. | Yes |
+| [`acxd_guardrail`](data-sources/guardrail.md) | One guardrail, by `id` or `name`. | No |
+| [`acxd_knowledge_base`](data-sources/knowledge_base.md) | One knowledge base, by `id` or `name`. | Yes |
+| [`acxd_live_sync_script`](data-sources/live_sync_script.md) | One live sync script, by `id`. | No |
+| [`acxd_live_sync_scripts`](data-sources/live_sync_scripts.md) | Every live sync script in the workspace (summary fields). | No |
+| [`acxd_modality`](data-sources/modality.md) | One modality, by `id`. | No |
+| [`acxd_programmatic_user`](data-sources/programmatic_user.md) | One programmatic user, by `id` or `name`. A lookup by `name` requires an administrator token. | No |
+| [`acxd_role`](data-sources/role.md) | One role, by `id` or `name`. Requires an administrator token. | No |
+| [`acxd_role_permissions`](data-sources/role_permissions.md) | The catalog of permission ids for `acxd_role`. Requires an administrator token. | No |
+| [`acxd_secret`](data-sources/secret.md) | One secret's metadata, by `name`. Never the value. | No |
+| [`acxd_slot_type`](data-sources/slot_type.md) | One custom slot type, by `slot_type_id`. | Yes |
+| [`acxd_team`](data-sources/team.md) | The caller's team, which is an Amazon Connect instance. Requires an administrator token. | No |
+| [`acxd_workspace`](data-sources/workspace.md) | One workspace, by `id` or `name`. | No |
+| [`acxd_workspaces`](data-sources/workspaces.md) | **Every workspace the API key can reach**, not just the configured one. Read the warning on that page before using it: on a shared Connect instance most of them belong to other people. | No |
 
 To bring an existing resource under *management* rather than merely read it, use
 `terraform import` — see the *Import* section on each resource page.

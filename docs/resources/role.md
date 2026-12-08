@@ -127,7 +127,7 @@ The [`terraform import` command](https://developer.hashicorp.com/terraform/cli/c
 #   curl -s "$ACXD_SDK_URL/sdk/roles" \
 #     -H "x-api-key: $ACXD_SDK_API_TOKEN" -H "x-workspace-id: $ACXD_WORKSPACE_ID"
 #
-# Importing a BUILT-IN role is the practical way to discover valid `permission_id` values, since the
-# permission catalog has no data source yet: import it, then read `permissions` out of state.
+# `data.acxd_role_permissions` lists every valid `permission_id`. Importing a BUILT-IN role is another
+# way to see real ones in use: import it, then read `permissions` out of state.
 terraform import acxd_role.analytics_reader 3b6ab705-01fd-4d87-a3c8-281963aa6063
 ```

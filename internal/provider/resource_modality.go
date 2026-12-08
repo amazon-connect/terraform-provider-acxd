@@ -12,6 +12,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/boolplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
@@ -78,9 +79,23 @@ func (r *modalityResource) Schema(_ context.Context, _ resource.SchemaRequest, r
 				MarkdownDescription: "Human description, max 255 characters.",
 				Validators:          []validator.String{stringMaxLen(255)},
 			},
+			// Optional and Computed, so a read adopts the service's value and a console change shows
+			// in the plan. It was Optional only, and a read ignored the service's value while the
+			// configuration was silent, so a modality marked sensitive in the console was invisible,
+			// and the next update, whose PATCH replaces the whole `schema` object, stored false
+			// (measured live 2026-12-02). UseNonNullStateForUnknown keeps the adopted value in the
+			// plan so the update sends it, for the same reason as acxd_slot_type's `sensitive`.
 			"is_sensitive": schema.BoolAttribute{
-				Optional:            true,
-				MarkdownDescription: "Marks the payload sensitive service-side (affects ACXD's own logging/redaction).",
+				Optional:      true,
+				Computed:      true,
+				PlanModifiers: []planmodifier.Bool{boolplanmodifier.UseNonNullStateForUnknown()},
+				MarkdownDescription: "Marks the payload sensitive service-side (affects ACXD's own logging/redaction). " +
+					"Omitted on create, it is `false`. On an existing modality, omitting it keeps the current value, " +
+					"including one set in the console, and the service's value is adopted on read. A change to " +
+					"`modality_id` or `workspace_id` replaces the modality, and the plan refuses that while the " +
+					"modality is sensitive and this attribute is omitted. A replacement Terraform forces by itself, " +
+					"through `-replace`, `replace_triggered_by` or a taint, creates the modality from configuration " +
+					"alone, so set `true` explicitly wherever it matters, and `false` to turn it off.",
 			},
 			"properties_json": schema.StringAttribute{
 				Optional: true,
@@ -155,6 +170,7 @@ func (r *modalityResource) Create(ctx context.Context, req resource.CreateReques
 		resp.Diagnostics.AddError("Create modality failed", err.Error())
 		return
 	}
+	m.resolveIsSensitive()
 	m.ID = m.ModalityID
 	m.WorkspaceID = resolveWorkspaceID(c, m.WorkspaceID)
 	resp.Diagnostics.Append(resp.State.Set(ctx, &m)...)
@@ -209,6 +225,15 @@ func (r *modalityResource) Read(ctx context.Context, req resource.ReadRequest, r
 	resp.Diagnostics.Append(resp.State.Set(ctx, &m)...)
 }
 
+// resolveIsSensitive settles a Computed `is_sensitive` the plan left unknown or null. The request
+// omitted it in exactly that case, and the service stores a missing `isSensitive` as false on create
+// and on update (measured live 2026-12-02), so false is what the modality now holds.
+func (m *modalityModel) resolveIsSensitive() {
+	if m.IsSensitive.IsUnknown() || m.IsSensitive.IsNull() {
+		m.IsSensitive = types.BoolValue(false)
+	}
+}
+
 // hydrate copies the server state onto the model. Shared by the normal read and the
 // LIST-fallback read so the two paths cannot drift. The managed fields live under
 // `schema`, not at the top level, so drift shows up there.
@@ -219,7 +244,7 @@ func (m *modalityModel) hydrate(b map[string]any) {
 	}
 	m.Type = refreshOptionalString(m.Type, sch["type"])
 	m.Description = refreshOptionalString(m.Description, sch["description"])
-	if v, ok := sch["isSensitive"].(bool); ok && !m.IsSensitive.IsNull() {
+	if v, ok := sch["isSensitive"].(bool); ok {
 		m.IsSensitive = types.BoolValue(v)
 	}
 	if !m.PropertiesJSON.IsNull() && m.PropertiesJSON.ValueString() != "" {
@@ -244,6 +269,7 @@ func (r *modalityResource) Update(ctx context.Context, req resource.UpdateReques
 		resp.Diagnostics.AddError("Update modality failed", err.Error())
 		return
 	}
+	m.resolveIsSensitive()
 	m.ID = m.ModalityID
 	m.WorkspaceID = resolveWorkspaceID(c, m.WorkspaceID)
 	resp.Diagnostics.Append(resp.State.Set(ctx, &m)...)

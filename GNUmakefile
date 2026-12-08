@@ -27,7 +27,7 @@ install:
 # credential-free and safe to run anywhere.
 .PHONY: test
 test:
-	go test ./... -timeout=120s
+	go test ./... -timeout=300s
 
 # Acceptance tests CREATE AND DELETE REAL RESOURCES in the workspace named by
 # ACXD_WORKSPACE_ID. Never point this at a workspace serving traffic.

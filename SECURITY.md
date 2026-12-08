@@ -183,5 +183,6 @@ rather than resolving silently.
 - **Tokens can only be issued interactively.** A token is minted from a browser session, so
   provisioning and rotating one is always a manual step. The provider itself runs unattended.
 - **Retry and backoff are unit-tested, never exercised against real throttling.**
-- **Pagination past the first page has no live coverage.** The code follows `nextToken` and errors on
-  a repeated one rather than truncating silently.
+- **Pagination past the first page has no acceptance test.** The code follows `nextToken` and errors
+  on a repeated one rather than truncating silently, and it has been seen to page past the first page
+  by hand, but no test in the acceptance suite depends on it.

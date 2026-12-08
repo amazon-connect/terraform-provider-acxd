@@ -105,3 +105,13 @@ func TestPreflightWarnsOnRegionMismatch(t *testing.T) {
 			"targeting the right place via an endpoint override")
 	}
 }
+
+// A workspace-scoped or read-only token is valid but is not an account administrator, and the
+// service answers it on `GET /sdk/team` with 403 "This operation requires administrator access."
+// Warning that "any resource that reads or writes will fail" would be wrong for every such token.
+func TestPreflightIsSilentForANonAdministratorToken(t *testing.T) {
+	diags := preflightDiags(t, 403, `{"__type":"AccessDeniedException","message":"This operation requires administrator access."}`)
+	if len(diags) != 0 {
+		t.Fatalf("a valid non-administrator token produced diagnostics: %v", diags)
+	}
+}

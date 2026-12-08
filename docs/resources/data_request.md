@@ -3,12 +3,12 @@
 page_title: "acxd_data_request Resource - acxd"
 subcategory: ""
 description: |-
-  An ACXD data-request. Request/response schemas are cleaned of the non-standard isSensitive keyword on write.
+  An ACXD data-request.
 ---
 
 # acxd_data_request (Resource)
 
-An ACXD data-request. Request/response schemas are cleaned of the non-standard `isSensitive` keyword on write.
+An ACXD data-request.
 
 ## Example Usage
 
@@ -116,8 +116,9 @@ resource "acxd_data_request" "lookup_claim" {
 
 ### Optional
 
-- `request_schema` (String) JSON Schema for the request payload, normalized to the form the runtime accepts (`isSensitive` is not part of it).
-- `response_schema` (String) JSON Schema for the response, normalized to the form the runtime accepts (`isSensitive` is not part of it).
+- `request_schema` (String) JSON Schema for the request payload, sent as written. Marking any property `isSensitive = true` redacts the logged request payload. On an existing data request, an `isSensitive` the configuration leaves out keeps the current value, including one set in the console.
+- `response_schema` (String) JSON Schema for the response, sent as written. Marking a property `isSensitive = true` redacts the logged response payload and that value wherever it is used later in the conversation. On an existing data request, an `isSensitive` the configuration leaves out keeps the current value, including one set in the console.
+- `sensitive` (Boolean) The service's sensitivity flag for this data request's payload. Omitted on create, it is `false`. On an existing data request, omitting it keeps the current value, including one set in the console. A change to `workspace_id` replaces the data request, and the plan refuses that while the data request is sensitive and this attribute is omitted. A replacement Terraform forces by itself, through `-replace`, `replace_triggered_by` or a taint, creates the data request from configuration alone, so set `true` explicitly wherever it matters, and `false` to turn it off. The server's value is adopted on read.
 - `type` (String) Shape of the value the data-request returns: `text`, `number`, `boolean`, `list<text>`, `object` or `list<object>`. Omitting it writes `object`.
 - `webhook` (Attributes) Typed webhook configuration. Preferred over `webhook_json`; set exactly one of the two. Unlike `webhook_json` (sensitive as a whole blob) only `headers[].value` is marked sensitive here, so URLs and methods stay readable in plan output. (see [below for nested schema](#nestedatt--webhook))
 - `webhook_json` (String, Sensitive) Webhook config as JSON, passed through verbatim. **Use it for the webhook shapes the typed `webhook` block does not model**: MCP (`mcp`) and `provider`. Importing such a data request fills this attribute, and so does importing a flow-module data request (`implementation = "flow-module"`), although the typed block's `flow_module` now models those. For `external`, `inline-static` and `flow-module` webhooks prefer the typed block, which validates `method`/`implementation` at plan time and marks only header values sensitive. Set exactly one of the two. Note the service silently ACCEPTS AND IGNORES keys it does not recognize, so a typo here returns success and changes nothing. Marked sensitive as a whole: `headers[]` typically holds shared secrets.
@@ -227,10 +228,12 @@ The [`terraform import` command](https://developer.hashicorp.com/terraform/cli/c
 # The import id is the dataRequestId, not a server uuid: acxd_data_request's `id` is a
 # copy of `data_request_id`.
 #
-# Import fills the typed `webhook` block, except for webhook shapes it does not model
-# (flow-module, MCP, `provider`): those import verbatim into `webhook_json`, so their
-# configuration is never lost. The service does not return header values, so set them
-# again in your config (preferably as `value_wo`).
+# Import fills the typed `webhook` block, except for flow-module and MCP webhooks and any
+# webhook carrying a field the typed block does not model, such as `provider`. Those import
+# verbatim into `webhook_json` so their configuration is never lost. The typed block does
+# model flow-module through `flow_module` and `flow_module_environments`, so after importing
+# one you can move its configuration there. The service does not return header values, so set
+# them again in your config (preferably as `value_wo`).
 #
 # The imported `webhook_json` is the service's full webhook, including defaults you may not
 # have written, such as `sendContext = true`; declare them too, or expect a one-time in-place

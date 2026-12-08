@@ -51,7 +51,7 @@ resource "acxd_modality" "policy_card" {
 ### Optional
 
 - `description` (String) Human description, max 255 characters.
-- `is_sensitive` (Boolean) Marks the payload sensitive service-side (affects ACXD's own logging/redaction).
+- `is_sensitive` (Boolean) Marks the payload sensitive service-side (affects ACXD's own logging/redaction). Omitted on create, it is `false`. On an existing modality, omitting it keeps the current value, including one set in the console, and the service's value is adopted on read. A change to `modality_id` or `workspace_id` replaces the modality, and the plan refuses that while the modality is sensitive and this attribute is omitted. A replacement Terraform forces by itself, through `-replace`, `replace_triggered_by` or a taint, creates the modality from configuration alone, so set `true` explicitly wherever it matters, and `false` to turn it off.
 - `properties_json` (String) Nested properties as JSON, e.g. `jsonencode({ title = { type = "string" } })`. Required when `type = "object"`. JSON because the underlying shape is recursive — Terraform's type system cannot express that.
 - `workspace_id` (String) Workspace this resource lives in, sent as `x-workspace-id`. Defaults to the provider's `workspace_id`; set it here to place this resource in a different workspace, which is how one configuration can span several — including a workspace created by `acxd_workspace` **in the same apply**.
 

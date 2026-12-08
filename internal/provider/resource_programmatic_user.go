@@ -54,7 +54,7 @@ import (
 // `role_config` IS A UNION, and both variants are in real use (13 `accountRole` and 2
 // `workspaceRoles` among the 15 users on the account we tested, measured):
 //
-// - `account_role = "administrator"` — full access to every workspace plus the CxN admin APIs.
+// - `account_role = "administrator"` — full access to every workspace plus the account administration operations (users, roles, programmatic users, API tokens and workspaces).
 // - `workspace_roles = [...]` — per-workspace assignment, each naming either a predefined `role` or a
 // custom `role_id`. This is the least-privilege path, and `role_id` takes an `acxd_role` id, so a
 // config can express "this machine identity has exactly this custom role in exactly that
@@ -117,7 +117,7 @@ func (r *programmaticUserResource) Schema(_ context.Context, _ resource.SchemaRe
 			"account_role": schema.StringAttribute{
 				Optional: true,
 				MarkdownDescription: "Account-level role: `administrator` — **full access to every workspace " +
-					"plus the CxN admin APIs**. The only accepted value, and the blunt option: prefer " +
+					"plus the account administration operations (users, roles, programmatic users, API tokens and workspaces)**. The only accepted value, and the blunt option: prefer " +
 					"`workspace_roles` unless the identity genuinely needs account-wide reach. Mutually " +
 					"exclusive with `workspace_roles`.",
 				Validators: []validator.String{stringOneOf(programmaticUserAccountRoles...)},
@@ -175,8 +175,13 @@ func (r *programmaticUserResource) Configure(_ context.Context, req resource.Con
 // created, which matters more than usual for an identity: a half-made machine account with the wrong
 // reach is a security problem, not an inconvenience.
 func (r *programmaticUserResource) ValidateConfig(ctx context.Context, req resource.ValidateConfigRequest, resp *resource.ValidateConfigResponse) {
-	var m programmaticUserModel
-	resp.Diagnostics.Append(req.Config.Get(ctx, &m)...)
+	// `workspace_roles` as a list, not into []workspaceRoleAssignmentModel: a list from a variable, a
+	// module input or another resource is unknown during validate and plan, which a Go slice cannot
+	// hold ("Value Conversion Error").
+	var accountRole types.String
+	var roles types.List
+	resp.Diagnostics.Append(req.Config.GetAttribute(ctx, path.Root("account_role"), &accountRole)...)
+	resp.Diagnostics.Append(req.Config.GetAttribute(ctx, path.Root("workspace_roles"), &roles)...)
 	if resp.Diagnostics.HasError() {
 		return
 	}
@@ -190,8 +195,8 @@ func (r *programmaticUserResource) ValidateConfig(ctx context.Context, req resou
 	//
 	// So: only a definitively NULL value is missing. Unknown is "not decided yet", which is not the
 	// validator's business.
-	hasAccount := !m.AccountRole.IsNull()
-	hasWorkspace := len(m.WorkspaceRoles) > 0
+	hasAccount := !accountRole.IsNull()
+	hasWorkspace := roles.IsUnknown() || (!roles.IsNull() && len(roles.Elements()) > 0)
 
 	switch {
 	case hasAccount && hasWorkspace:
@@ -206,12 +211,21 @@ func (r *programmaticUserResource) ValidateConfig(ctx context.Context, req resou
 				"created. Set `account_role = \"administrator\"` for account-wide reach, or list "+
 				"`workspace_roles` for per-workspace access.")
 	}
+	if !isKnown(roles) {
+		return
+	}
 
 	// Each assignment names a predefined role OR a custom role id, never both — the model is explicit
 	// about this, and sending both would be silently resolved one way or the other by the service.
-	for i, wr := range m.WorkspaceRoles {
-		hasRole := !wr.Role.IsNull()
-		hasRoleID := !wr.RoleID.IsNull() // unknown counts as set — see the note above
+	for i, el := range roles.Elements() {
+		wr, ok := el.(types.Object)
+		if !ok || !isKnown(wr) {
+			continue
+		}
+		role, _ := wr.Attributes()["role"].(types.String)
+		roleID, _ := wr.Attributes()["role_id"].(types.String)
+		hasRole := !role.IsNull()
+		hasRoleID := !roleID.IsNull() // unknown counts as set — see the note above
 		p := path.Root("workspace_roles").AtListIndex(i)
 		if hasRole && hasRoleID {
 			resp.Diagnostics.AddAttributeError(p, "role and role_id are mutually exclusive",

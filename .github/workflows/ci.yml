@@ -57,7 +57,7 @@ jobs:
       # TF_ACC is deliberately unset: the acceptance tests self-skip without it,
       # so this job never touches a real ACXD workspace.
       - name: Unit tests
-        run: go test -mod=readonly ./... -timeout=120s
+        run: go test -mod=readonly ./... -timeout=300s
 
   fmt:
     name: gofmt

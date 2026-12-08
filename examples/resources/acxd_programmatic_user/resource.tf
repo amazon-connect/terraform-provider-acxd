@@ -42,8 +42,9 @@ resource "acxd_programmatic_user" "read_only_reporter" {
   ]
 }
 
-# ACCOUNT-WIDE — the blunt option. `administrator` is full access to EVERY workspace plus the CxN
-# admin APIs, so prefer workspace_roles unless the identity genuinely needs that reach. Thirteen of
+# ACCOUNT-WIDE — the blunt option. `administrator` is full access to EVERY workspace plus the
+# account administration operations (users, roles, programmatic users, API tokens and
+# workspaces), so prefer workspace_roles unless the identity genuinely needs that reach. Thirteen of
 # the fifteen identities on the account we tested use this, which is worth knowing before you add a
 # fourteenth.
 resource "acxd_programmatic_user" "break_glass" {
