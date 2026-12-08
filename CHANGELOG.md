@@ -11,6 +11,17 @@ Renaming or retyping an attribute breaks existing state and is a major-version c
 
 ## [Unreleased]
 
+## [1.2.3] - 2026-12-08
+
+### Fixed
+
+- `acxd_data_request`, `acxd_application`, `acxd_secret`, `acxd_programmatic_user`,
+  `acxd_context_variable`: `terraform validate` no longer rejects a configuration in which two
+  mutually exclusive attributes are both unknown, as in `webhook = x == null ? null : {...}` beside
+  `webhook_json = x_json` from a module input. Such a check now waits until the values are known;
+  a configuration that really sets both is still rejected, at plan when the values are known, or at
+  apply before any request is sent.
+
 ## [1.2.2] - 2026-12-08
 
 The same provider as 1.2.1, which was not published on GitHub, so this is the first GitHub release

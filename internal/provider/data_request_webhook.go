@@ -354,12 +354,14 @@ func (r *dataRequestResource) ValidateConfig(ctx context.Context, req resource.V
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	// An unknown value comes from another resource's output and is legitimate; it is
-	// still "set", so treat unknown as set rather than judging it.
+	// Exactly one of the two, judged only when both are known (see anyUnknown): with
+	// `webhook = x == null ? null : {...}` from a module input, both are unknown during validate
+	// and either may turn out null. buildWebhookBody enforces the rule again at apply.
 	typedSet := !typedObj.IsNull()
-	jsonSet := !webhookJSON.IsNull() || webhookJSON.IsUnknown()
-	if err := webhookFrontDoorError(typedSet, jsonSet); err != nil {
-		resp.Diagnostics.AddError("Invalid acxd_data_request webhook configuration", err.Error())
+	if !anyUnknown(typedObj, webhookJSON) {
+		if err := webhookFrontDoorError(typedSet, !webhookJSON.IsNull()); err != nil {
+			resp.Diagnostics.AddError("Invalid acxd_data_request webhook configuration", err.Error())
+		}
 	}
 	var typed *webhookModel
 	if typedSet && !typedObj.IsUnknown() {
@@ -633,6 +635,9 @@ func (w *webhookModel) headerValueErrors() []error {
 	check := func(where string, hs []webhookHeaderModel) {
 		for i, h := range hs {
 			prefix := fmt.Sprintf("%s[%d].", where, i)
+			if anyUnknown(h.Value, h.ValueWO, h.ValueWOVersion) {
+				continue
+			}
 			if err := writeOnlyPairError(prefix, !h.Value.IsNull(), !h.ValueWO.IsNull(), !h.ValueWOVersion.IsNull()); err != nil {
 				errs = append(errs, err)
 			}

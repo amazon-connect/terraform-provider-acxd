@@ -443,7 +443,11 @@ resource "acxd_data_request" "t" {
   webhook         = terraform_data.src.output
   webhook_json    = jsonencode({ implementation = "external", url = "https://example.com/" })
   response_schema = jsonencode({ type = "object", properties = { ok = { type = "boolean" } } })
-}`, PlanOnly: true, ExpectError: regexp.MustCompile(`two front doors`),
+}`,
+			// Not at plan: an unknown webhook may still turn out null, so the plan does not judge it
+			// (`webhook = x == null ? null : {...}` is the module case). It is rejected at apply, by
+			// buildWebhookBody, before any request reaches the service.
+			ExpectError: regexp.MustCompile(`two front doors`),
 		}},
 	})
 }

@@ -124,12 +124,15 @@ func (r *secretResource) Configure(_ context.Context, req resource.ConfigureRequ
 	r.c = req.ProviderData.(*client.Client)
 }
 
-// ValidateConfig requires exactly one of `value` and `value_wo` at plan time. Unknown counts as
-// set: it is a value computed elsewhere in the same apply, not an absent one.
+// ValidateConfig requires exactly one of `value` and `value_wo` at plan time, once all three
+// attributes are known: an unknown value can still turn out null (see anyUnknown).
 func (r *secretResource) ValidateConfig(ctx context.Context, req resource.ValidateConfigRequest, resp *resource.ValidateConfigResponse) {
 	var m secretModel
 	resp.Diagnostics.Append(req.Config.Get(ctx, &m)...)
 	if resp.Diagnostics.HasError() {
+		return
+	}
+	if anyUnknown(m.Value, m.ValueWO, m.ValueWOVersion) {
 		return
 	}
 	if err := writeOnlyPairError("", !m.Value.IsNull(), !m.ValueWO.IsNull(), !m.ValueWOVersion.IsNull()); err != nil {

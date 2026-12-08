@@ -195,10 +195,14 @@ func (r *programmaticUserResource) ValidateConfig(ctx context.Context, req resou
 	//
 	// So: only a definitively NULL value is missing. Unknown is "not decided yet", which is not the
 	// validator's business.
+	//
+	// The union rule itself is judged only once both variants are known (see anyUnknown): with
+	// `account_role = x ? "administrator" : null` from a module input, either may turn out null.
 	hasAccount := !accountRole.IsNull()
-	hasWorkspace := roles.IsUnknown() || (!roles.IsNull() && len(roles.Elements()) > 0)
+	hasWorkspace := !roles.IsNull() && len(roles.Elements()) > 0
 
 	switch {
+	case anyUnknown(accountRole, roles):
 	case hasAccount && hasWorkspace:
 		resp.Diagnostics.AddError("account_role and workspace_roles are mutually exclusive",
 			"`roleConfig` is a union: exactly one variant may be set. Remove whichever of "+
@@ -224,8 +228,11 @@ func (r *programmaticUserResource) ValidateConfig(ctx context.Context, req resou
 		}
 		role, _ := wr.Attributes()["role"].(types.String)
 		roleID, _ := wr.Attributes()["role_id"].(types.String)
+		if anyUnknown(role, roleID) {
+			continue
+		}
 		hasRole := !role.IsNull()
-		hasRoleID := !roleID.IsNull() // unknown counts as set — see the note above
+		hasRoleID := !roleID.IsNull()
 		p := path.Root("workspace_roles").AtListIndex(i)
 		if hasRole && hasRoleID {
 			resp.Diagnostics.AddAttributeError(p, "role and role_id are mutually exclusive",

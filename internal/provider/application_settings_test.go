@@ -205,7 +205,7 @@ func TestSettingsFrontDoorError(t *testing.T) {
 // be set" for a config that sets it; and because ValidateResourceConfig runs on plan as well as
 // on `terraform validate`, `terraform plan` on examples/full failed outright. An unknown value is
 // something the user wrote; only null or "" is an absence.
-func TestApplicationValidateConfig_UnknownSettingsJSONCountsAsSet(t *testing.T) {
+func TestApplicationValidateConfig_UnknownSettingsJSONIsNotJudged(t *testing.T) {
 	tests := []struct {
 		name      string
 		json      types.String
@@ -213,17 +213,20 @@ func TestApplicationValidateConfig_UnknownSettingsJSONCountsAsSet(t *testing.T) 
 		wantError bool
 	}{
 		{"unknown json, no typed block: valid", types.StringUnknown(), false, false},
-		{"unknown json AND typed block: still both front doors", types.StringUnknown(), true, true},
+		{"unknown json AND typed block: not judged until known", types.StringUnknown(), true, false},
 		{"null json, no typed block: genuinely unset", types.StringNull(), false, true},
 		{"empty json, no typed block: genuinely unset", types.StringValue(""), false, true},
 		{"known json, no typed block: valid", types.StringValue(`{"languageCode":"en-US"}`), false, false},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			// Mirrors ValidateConfig's own expression; kept in lockstep by the fact that a
-			// divergence makes examples/full fail to plan again.
-			jsonSet := !tc.json.IsNull() && (tc.json.IsUnknown() || tc.json.ValueString() != "")
-			err := settingsFrontDoorError(tc.typed, jsonSet)
+			// Mirrors ValidateConfig's own rule: not judged while settings_json is unknown, since it
+			// can still turn out null; kept in lockstep by the fact that a divergence makes
+			// examples/full fail to plan again.
+			var err error
+			if !tc.json.IsUnknown() {
+				err = settingsFrontDoorError(tc.typed, !tc.json.IsNull() && tc.json.ValueString() != "")
+			}
 			if tc.wantError && err == nil {
 				t.Error("expected a front-door error")
 			}
