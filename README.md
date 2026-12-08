@@ -75,7 +75,7 @@ mkdir acxd-quickstart && cd acxd-quickstart
 cat > main.tf <<'EOF'
 terraform {
   required_providers {
-    acxd = { source = "amazon-connect/acxd", version = "1.2.0" }
+    acxd = { source = "amazon-connect/acxd", version = "1.2.2" }
   }
 }
 
@@ -273,8 +273,9 @@ see [CONTRIBUTING.md](CONTRIBUTING.md#acceptance-tests-create-and-delete-real-re
 
 Known gaps:
 
-- **Pagination past the first page has no live coverage.** The client follows `nextToken` and errors
-  on a repeated token rather than truncating, but no collection under test is large enough to page.
+- **Pagination past the first page has no acceptance test.** The client follows `nextToken` and
+  errors on a repeated token rather than truncating, and it has been seen to page past the first
+  page by hand against a large account, but no test in the acceptance suite depends on it.
 - **Retry and backoff are unit-tested, not observed against real throttling.** 429 and 5xx responses
   are retried, honoring `Retry-After`; POSTs deliberately are not, except the flow and slot-type
   creates below.

@@ -10,10 +10,12 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
+	"github.com/hashicorp/terraform-plugin-framework/types/basetypes"
 )
 
 // The typed `acxd_data_request.webhook` block.
@@ -335,25 +337,50 @@ func webhookFrontDoorError(typedSet, jsonSet bool) error {
 
 // ValidateConfig enforces exactly-one-of(`webhook`, `webhook_json`) at plan time, so
 // the user gets a config error instead of a mid-apply failure.
+//
+// It reads the two front doors as attributes rather than decoding the whole configuration into
+// dataRequestModel. The typed block decodes into Go structs, slices and maps, which cannot hold an
+// unknown object, list or map: a whole `flow_module` or `environments` entry built from another
+// resource's output used to fail the plan with "Value Conversion Error". An unknown string, number
+// or bool decodes fine, so the typed checks still run at plan time whenever the decode succeeds.
+// Only when it fails on an unknown container are they skipped. Terraform validates the
+// configuration again in the apply-time plan, once the value is known, so the checks then run
+// before any request reaches the API, though after the resources this one depends on are created.
 func (r *dataRequestResource) ValidateConfig(ctx context.Context, req resource.ValidateConfigRequest, resp *resource.ValidateConfigResponse) {
-	var m dataRequestModel
-	resp.Diagnostics.Append(req.Config.Get(ctx, &m)...)
+	var typedObj types.Object
+	var webhookJSON types.String
+	resp.Diagnostics.Append(req.Config.GetAttribute(ctx, path.Root("webhook"), &typedObj)...)
+	resp.Diagnostics.Append(req.Config.GetAttribute(ctx, path.Root("webhook_json"), &webhookJSON)...)
 	if resp.Diagnostics.HasError() {
 		return
 	}
 	// An unknown value comes from another resource's output and is legitimate; it is
 	// still "set", so treat unknown as set rather than judging it.
-	jsonSet := !m.WebhookJSON.IsNull() || m.WebhookJSON.IsUnknown()
-	if err := webhookFrontDoorError(m.Webhook != nil, jsonSet); err != nil {
+	typedSet := !typedObj.IsNull()
+	jsonSet := !webhookJSON.IsNull() || webhookJSON.IsUnknown()
+	if err := webhookFrontDoorError(typedSet, jsonSet); err != nil {
 		resp.Diagnostics.AddError("Invalid acxd_data_request webhook configuration", err.Error())
 	}
-	for _, err := range m.Webhook.headerValueErrors() {
+	var typed *webhookModel
+	if typedSet && !typedObj.IsUnknown() {
+		var w webhookModel
+		diags := typedObj.As(ctx, &w, basetypes.ObjectAsOptions{})
+		switch {
+		case !diags.HasError():
+			typed = &w
+		case fullyKnown(ctx, typedObj):
+			// A decode failure on a fully known block is a real defect, not an unknown to wait for.
+			resp.Diagnostics.Append(diags...)
+			return
+		}
+	}
+	for _, err := range typed.headerValueErrors() {
 		resp.Diagnostics.AddError("Invalid acxd_data_request webhook header", err.Error())
 	}
 	var fs []flowFinding
-	if m.Webhook != nil {
-		fs = flowModuleFindings(m.Webhook.flowModuleView())
-	} else if s, ok := knownString(m.WebhookJSON); ok {
+	if typed != nil {
+		fs = flowModuleFindings(typed.flowModuleView())
+	} else if s, ok := knownString(webhookJSON); ok && !typedSet {
 		var wh map[string]any
 		// Invalid JSON is reported by buildWebhookBody with its own message; not repeated here.
 		if json.Unmarshal([]byte(s), &wh) == nil {
@@ -367,6 +394,12 @@ func (r *dataRequestResource) ValidateConfig(ctx context.Context, req resource.V
 		}
 		resp.Diagnostics.AddWarning(f.summary, f.detail)
 	}
+}
+
+// fullyKnown reports whether an object and everything nested in it is known.
+func fullyKnown(ctx context.Context, v types.Object) bool {
+	tv, err := v.ToTerraformValue(ctx)
+	return err == nil && tv.IsFullyKnown()
 }
 
 // ---------------------------------------------------------------------------

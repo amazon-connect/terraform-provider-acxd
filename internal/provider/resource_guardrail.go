@@ -233,44 +233,61 @@ func (r *guardrailResource) Configure(_ context.Context, req resource.ConfigureR
 // would otherwise accept the rule and simply never match, which is the worst outcome: a
 // guardrail that looks configured and silently protects nothing.
 func (r *guardrailResource) ValidateConfig(ctx context.Context, req resource.ValidateConfigRequest, resp *resource.ValidateConfigResponse) {
-	var m guardrailModel
-	resp.Diagnostics.Append(req.Config.Get(ctx, &m)...)
-	if resp.Diagnostics.HasError() {
+	// Read `rules` as a list, not into []guardrailRuleModel: a list from a variable, a module input or
+	// another resource is unknown during validate and plan, and a Go slice cannot hold that ("Value
+	// Conversion Error"). Each check below runs only when the values it reads are known.
+	var rules types.List
+	resp.Diagnostics.Append(req.Config.GetAttribute(ctx, path.Root("rules"), &rules)...)
+	if resp.Diagnostics.HasError() || !isKnown(rules) {
 		return
 	}
-	for i, rule := range m.Rules {
-		if rule.Detection == nil {
+	for i, el := range rules.Elements() {
+		rule, ok := el.(types.Object)
+		if !ok || !isKnown(rule) {
 			continue
 		}
+		det, ok := rule.Attributes()["detection"].(types.Object)
+		if !ok || !isKnown(det) {
+			continue
+		}
+		a := det.Attributes()
+		method, _ := a["method"].(types.String)
+		pattern, _ := a["pattern"].(types.String)
+		keywords, _ := a["keywords"].(types.List)
+		prompt, _ := a["prompt"].(types.String)
+		conds, _ := a["conditions_json"].(types.String)
+		if !isKnown(method) {
+			continue
+		}
+		missing := func(v types.String) bool { return !v.IsUnknown() && (v.IsNull() || v.ValueString() == "") }
 		p := path.Root("rules").AtListIndex(i).AtName("detection")
-		switch rule.Detection.Method.ValueString() {
+		switch method.ValueString() {
 		case "regex":
-			if rule.Detection.Pattern.IsNull() || rule.Detection.Pattern.ValueString() == "" {
+			if missing(pattern) {
 				resp.Diagnostics.AddAttributeError(p.AtName("pattern"), "pattern is required for method = \"regex\"",
 					"A regex detection with no pattern never matches, so the guardrail would silently protect nothing.")
 			}
 		case "keyword":
-			if len(rule.Detection.Keywords) == 0 {
+			if !keywords.IsUnknown() && len(keywords.Elements()) == 0 {
 				resp.Diagnostics.AddAttributeError(p.AtName("keywords"), "keywords are required for method = \"keyword\"",
 					"A keyword detection with no keywords never matches, so the guardrail would silently protect nothing.")
 			}
 		case "llmJudge":
-			if rule.Detection.Prompt.IsNull() || rule.Detection.Prompt.ValueString() == "" {
+			if missing(prompt) {
 				resp.Diagnostics.AddAttributeError(p.AtName("prompt"), "prompt is required for method = \"llmJudge\"",
 					"An LLM-judge detection needs a prompt describing what to look for.")
 			}
 		}
 		// The service enforces both directions with a 400 at apply time; say it at plan time instead.
-		conds := rule.Detection.ConditionsJSON
-		if !conds.IsUnknown() && !rule.Detection.Method.IsUnknown() {
+		if !conds.IsUnknown() {
 			set := !conds.IsNull() && conds.ValueString() != ""
-			switch method := rule.Detection.Method.ValueString(); {
-			case method == "conditional" && !set:
+			switch m := method.ValueString(); {
+			case m == "conditional" && !set:
 				resp.Diagnostics.AddAttributeError(p.AtName("conditions_json"), "conditions_json is required for method = \"conditional\"",
 					"A conditional detection with no conditions is rejected by the service: it must have at least one group of conditions.")
-			case method != "conditional" && set:
+			case m != "conditional" && set:
 				resp.Diagnostics.AddAttributeError(p.AtName("conditions_json"), "conditions_json is only allowed with method = \"conditional\"",
-					fmt.Sprintf("The service rejects conditions on a %q detection. Set method = \"conditional\", or remove conditions_json.", method))
+					fmt.Sprintf("The service rejects conditions on a %q detection. Set method = \"conditional\", or remove conditions_json.", m))
 			}
 		}
 	}

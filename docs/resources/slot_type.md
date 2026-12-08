@@ -48,7 +48,7 @@ resource "acxd_slot_type" "policy_type" {
 ### Optional
 
 - `description` (String) Human description, max 200 characters. Refreshed on read, so a console edit shows up in `terraform plan`.
-- `sensitive` (Boolean) Whether values captured into this slot are redacted in transcripts and logs. `false` when omitted on create; afterwards the server's value is adopted on read.
+- `sensitive` (Boolean) Whether values captured into this slot are redacted in transcripts and logs. Omitted on create, it is `false`. On an existing slot type, omitting it keeps the current value, including one set in the console. A change to `workspace_id` replaces the slot type, and the plan refuses that while the slot type is sensitive and this attribute is omitted. A replacement Terraform forces by itself, through `-replace`, `replace_triggered_by` or a taint, creates the slot type from configuration alone, so set `true` explicitly wherever redaction matters, and `false` to turn it off. The server's value is adopted on read.
 - `workspace_id` (String) Workspace this resource lives in, sent as `x-workspace-id`. Defaults to the provider's `workspace_id`; set it here to place this resource in a different workspace, which is how one configuration can span several — including a workspace created by `acxd_workspace` **in the same apply**.
 
 **Changing this forces replacement.** The API has no move-between-workspaces operation, and a workspace is the tenancy boundary, so a different workspace means a different object. Terraform destroys and recreates rather than updating in place.

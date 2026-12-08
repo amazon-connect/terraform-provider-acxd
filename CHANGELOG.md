@@ -11,6 +11,63 @@ Renaming or retyping an attribute breaks existing state and is a major-version c
 
 ## [Unreleased]
 
+## [1.2.2] - 2026-12-08
+
+The same provider as 1.2.1, which was not published on GitHub, so this is the first GitHub release
+with the 1.2.1 changes below. It also removes an unused test helper.
+
+## [1.2.1] - 2026-12-08
+
+### Fixed
+
+- `acxd_slot_type`: an omitted `sensitive` now keeps the slot type's current value on update,
+  instead of being sent as `false`.
+- `acxd_modality`: `is_sensitive` is now Optional and Computed. A read adopts the service's value,
+  and an update keeps it when the configuration omits it.
+- `acxd_slot_type`, `acxd_modality`: a replacement that would recreate a sensitive resource without
+  the setting is now refused at plan time.
+- `acxd_slot_type`, `acxd_modality`, `acxd_data_request`: with `sensitive` or `is_sensitive`
+  omitted, a create, including one that replaces the resource, now plans it as `false` instead of
+  `(known after apply)`.
+- `acxd_data_request`: new `sensitive` attribute. A read adopts the service's value, and an update
+  keeps the data request's current value when the configuration omits it, instead of sending none,
+  which the service stores as `false`. An update also keeps each webhook header's `sensitive` flag
+  when the configuration leaves it out, through either `webhook` or `webhook_json`. A
+  `workspace_id` change is refused at plan time while the data request is sensitive and
+  `sensitive` is omitted.
+- `acxd_data_request`: `request_schema` and `response_schema` are now sent as written, including
+  `isSensitive`, which the provider used to remove from both on every write. An update also keeps
+  an `isSensitive` the configuration leaves out, such as one set in the console.
+- `acxd_data_request`: a typed `webhook` built wholly or partly from another resource's output now
+  plans. Validation decoded the whole block into fixed types, so an unknown `webhook`,
+  `flow_module`, `headers` list, `environments` map, or `environments` or
+  `flow_module_environments` entry failed the plan with "Value Conversion Error". The typed checks
+  still run at plan time when only a value such as `url` or `module_id` is unknown. When a whole
+  object, list or map is unknown they run during apply instead, after the resources it depends on
+  are created and before any request reaches the service. A single `headers` element known only
+  after apply still fails, in terraform-plugin-framework's own required-attribute check; build the
+  element in configuration with an unknown `value` instead.
+- `acxd_data_request` import documentation: the note said the typed block cannot model flow-module
+  webhooks. It can, through `flow_module`. Flow-module and MCP webhooks, and any webhook carrying a
+  field the typed block does not model, such as `provider`, still import into `webhook_json`.
+- `acxd_guardrail`, `acxd_flow`, `acxd_application`, `acxd_programmatic_user`: `terraform validate`
+  and `terraform plan` no longer fail with "Value Conversion Error" when a nested list or object,
+  such as `rules`, `slot_types`, `flow_ids` or `workspace_roles`, comes from a variable, a module
+  input or another resource. The configuration checks still run on every value that is known.
+- Provider: an API token that is not an account administrator no longer gets a warning at
+  configure time. The configure-time check calls `GET /sdk/team`, which only accepts an
+  administrator, so every workspace-scoped or read-only token was told that "any resource that
+  reads or writes will fail".
+- Documentation: the provider index lists every resource and data source and says which have an
+  acceptance test; it, the README and SECURITY.md describe pagination coverage the same way; and the
+  token section says the first token comes from the console and later ones can be issued through
+  `CreateApiToken` with an administrator token.
+
+### Changed
+
+- `acxd_slot_type`, `acxd_modality`: removing `sensitive` or `is_sensitive` from the configuration
+  now keeps the current value. Set it to `false` to turn it off.
+
 ## [1.2.0] - 2026-12-03
 
 ### Added
@@ -30,7 +87,7 @@ Renaming or retyping an attribute breaks existing state and is a major-version c
   (`{ message = "…" }`), and a configuration that still uses the wrapper fails at plan time with a
   message saying what to write instead.
 
-## [1.1.0] - 2026-11-29
+## [1.1.0] - 2026-11-23
 
 ### Fixed
 
@@ -64,7 +121,7 @@ Renaming or retyping an attribute breaks existing state and is a major-version c
   be managed. This covers every language field: application settings, flows, knowledge bases, live
   sync scripts and deployments.
 
-## [1.0.0] - 2026-11-29
+## [1.0.0] - 2026-11-20
 
 Initial public release: an infrastructure-as-code option for agentic CX designer (ACXD) in Amazon
 Connect Customer.
