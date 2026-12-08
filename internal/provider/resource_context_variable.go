@@ -127,6 +127,10 @@ func (r *contextAttributeResource) ValidateConfig(ctx context.Context, req resou
 	if resp.Diagnostics.HasError() {
 		return
 	}
+	// Judged only when every attribute it reads is known (see anyUnknown).
+	if anyUnknown(m.SchemaJSON, m.DisallowExternalModification, m.FieldsJSON) {
+		return
+	}
 	if err := contextAttributeFrontDoorError(m.typedSet(), m.jsonSet()); err != nil {
 		resp.Diagnostics.AddError("Conflicting context attribute configuration", err.Error())
 	}

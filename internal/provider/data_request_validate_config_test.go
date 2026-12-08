@@ -101,10 +101,13 @@ func TestDataRequestValidateConfig_WholeUnknownWebhook(t *testing.T) {
 	if got := runValidate(t, drConfigWith(t, unknown)); got != "" {
 		t.Fatalf("a whole unknown webhook must validate clean, got:\n%s", got)
 	}
+	// An unknown webhook beside a known webhook_json is not judged: the unknown can turn out null,
+	// as `webhook = x == null ? null : {...}` from a module input does. A config that really sets
+	// both is rejected at apply, by buildWebhookBody, before any request is sent.
 	both := drConfigWith(t, unknown, map[string]tftypes.Value{
 		"webhook_json": tftypes.NewValue(tftypes.String, `{"implementation":"external","url":"https://example.com/"}`),
 	})
-	if got := runValidate(t, both); !strings.Contains(got, "two front doors") {
-		t.Fatalf("an unknown webhook is still set, so with webhook_json it must be rejected, got:\n%s", got)
+	if got := runValidate(t, both); strings.Contains(got, "two front doors") {
+		t.Fatalf("an unknown webhook may still be null, so it must not be judged against webhook_json, got:\n%s", got)
 	}
 }

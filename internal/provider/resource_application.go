@@ -145,9 +145,15 @@ func (r *applicationResource) ValidateConfig(ctx context.Context, req resource.V
 	// set" for a config that plainly sets it, and ValidateResourceConfig runs on plan as well as
 	// validate, so `terraform plan` could not even be reached. An unknown value is a value the
 	// user wrote; only null or "" is an absence.
-	jsonSet := !settingsJSON.IsNull() && (settingsJSON.IsUnknown() || settingsJSON.ValueString() != "")
-	if err := settingsFrontDoorError(!settings.IsNull(), jsonSet); err != nil {
-		resp.Diagnostics.AddError("Invalid application settings", err.Error())
+	//
+	// And unknown is not "set" either: it can still turn out null, as
+	// `settings = x == null ? null : {...}` from a module input does during validate. So the
+	// exactly-one rule is judged only when both are known (see anyUnknown); apply enforces it again.
+	if !anyUnknown(settings, settingsJSON) {
+		jsonSet := !settingsJSON.IsNull() && settingsJSON.ValueString() != ""
+		if err := settingsFrontDoorError(!settings.IsNull(), jsonSet); err != nil {
+			resp.Diagnostics.AddError("Invalid application settings", err.Error())
+		}
 	}
 	if !settings.IsNull() && fullyKnown(ctx, settings) {
 		var s applicationSettingsModel
