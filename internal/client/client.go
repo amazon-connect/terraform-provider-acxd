@@ -164,6 +164,9 @@ func (c *Client) Region() string { return c.region }
 // which workspace the object actually lives in.
 func (c *Client) WorkspaceID() string { return c.workspaceID }
 
+// HasAPIToken reports whether a token was configured. It never exposes the token itself.
+func (c *Client) HasAPIToken() bool { return c.apiToken != "" }
+
 // ForWorkspace returns a client identical to c but scoped to a different workspace, so one provider
 // instance can address several. It is what makes a single apply able to create a workspace and
 // populate it: the workspace becomes an ordinary dependency edge instead of provider configuration.
@@ -281,8 +284,7 @@ func endpointHint() string {
 		"set `endpoint` (env ACXD_SDK_URL) to a full base URL including any stage path."
 }
 
-// missingCredential builds the error for the two required credentials, naming both
-// sources. It spells out the empty-string case because a present-but-empty attribute no
+// missingCredential builds the error for a missing credential, naming both sources. It spells out the empty-string case because a present-but-empty attribute no
 // longer falls back to the environment (see provider.Configure): without that sentence,
 // `api_token = ""` produces an error that reads as a lie when ACXD_SDK_API_TOKEN is set.
 func missingCredential(attr, env string) error {
@@ -317,9 +319,10 @@ func New(c Config) (*Client, error) {
 		}
 		base = derived
 	}
-	if c.APIToken == "" {
-		return nil, missingCredential("api_token", "ACXD_SDK_API_TOKEN")
-	}
+	// NO APIToken CHECK HERE EITHER, for a similar reason. Terraform configures the provider whenever
+	// a module uses it, even at `count = 0` with nothing in state, so a check here made such a plan
+	// fail with nothing to call. Do() fails closed instead, before any request is sent.
+	//
 	// NO WorkspaceID CHECK HERE, DELIBERATELY. It used to be required, and requiring it made a
 	// one-apply workflow impossible: `workspace_id` in the provider block cannot reference an
 	// acxd_workspace created in the same run, because Terraform forbids provider configuration
@@ -402,6 +405,11 @@ func (c *Client) Do(ctx context.Context, method, path string, body any) (*Respon
 	// moment the service exempts one more route, and this provider has been bitten by baking a
 	// moving fact into code before. What the client owes the caller is a good message when the
 	// service does refuse, which missingWorkspaceError below provides.
+
+	// The token IS checked here: every route needs it, so a request without one is never sent.
+	if c.apiToken == "" {
+		return nil, missingCredential("api_token", "ACXD_SDK_API_TOKEN")
+	}
 
 	// Refuse a path that does not address what the caller thinks it does. See checkPath.
 	if err := checkPath(path); err != nil {
