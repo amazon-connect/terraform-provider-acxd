@@ -87,7 +87,10 @@ func (p *acxdProvider) Schema(_ context.Context, _ provider.SchemaRequest, resp 
 					"identical. The first token is issued in the Amazon Connect console; after that, an " +
 					"account-administrator token can issue more through the API (`CreateApiToken`).\n\n" +
 					"Like `endpoint`, an empty string counts as supplied and does not fall back to the " +
-					"environment; use `null` for that. Env: `ACXD_SDK_API_TOKEN`.",
+					"environment; use `null` for that. Env: `ACXD_SDK_API_TOKEN`.\n\n" +
+					"Every API call needs it, and the provider sends no request without one. The " +
+					"provider still configures without it, so a module at `count = 0` can be planned " +
+					"before a token exists.",
 			},
 			"workspace_id": schema.StringAttribute{
 				Optional: true,
@@ -150,8 +153,8 @@ func (p *acxdProvider) Configure(ctx context.Context, req provider.ConfigureRequ
 	// validators use, because a validator never sees a value that is UNKNOWN during plan
 	// (`endpoint = var.x` fed by another resource) and only resolves at apply. Both are
 	// values that silently RETARGET the provider when they are wrong, so the apply-only
-	// path needs the check too; the credentials are left to client.New, which fails closed
-	// on an empty one anyway.
+	// path needs the check too. A missing token is not an error here: the client refuses to
+	// send any request without one, so only an operation that calls the API fails.
 	if v, ok := configuredString(cfg.Endpoint); ok {
 		if err := client.ValidateEndpoint(v); err != nil {
 			resp.Diagnostics.AddAttributeError(path.Root("endpoint"), "Invalid SDK endpoint", err.Error())
@@ -272,6 +275,12 @@ func preflight(ctx context.Context, c *client.Client, configuredRegion string, d
 	// Found by running it: the first version of this preflight turned a perfectly good
 	// region-only configuration into "no workspace selected" at provider-configure time.
 	if c.WorkspaceID() == "" {
+		return
+	}
+	// SKIPPED WITHOUT A TOKEN, quietly. Terraform configures the provider for a module at `count = 0`
+	// too, and a warning on every such plan would be noise. Any request that needs the token fails
+	// with its own error.
+	if !c.HasAPIToken() {
 		return
 	}
 	res, err := c.Do(ctx, "GET", "/sdk/team", nil)

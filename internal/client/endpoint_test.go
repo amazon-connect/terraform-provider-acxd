@@ -174,37 +174,41 @@ func TestValidateRegion_shapeNotAllowlist(t *testing.T) {
 	}
 }
 
-// TestNew_missingCredentials covers the token, which is the only credential New still requires. The
-// message has to name the env var AND explain that an explicit `= ""` is not a fallback, because the
-// provider stopped treating a present-but-empty attribute as unset — without that sentence the error
-// reads as a lie to anyone who does have the env var set.
-//
-// WORKSPACE IS NO LONGER HERE, AND THAT IS THE POINT. This test used to assert New() rejected a
-// missing WorkspaceID. It cannot any more: resources carry their own optional `workspace_id`, so a
-// provider configured without one is legitimate as long as every resource supplies one — which is
-// what makes a single apply able to create a workspace and populate it. The check MOVED to Do(),
-// where "neither the provider nor the resource named a workspace" is actually knowable.
-// TestNew_workspaceOptional_DoFailsClosed below pins it, so the requirement was relocated, not
-// dropped.
-func TestNew_missingCredentials(t *testing.T) {
-	cases := map[string]struct {
-		cfg Config
-		env string
-	}{
-		"missing token": {cfg: Config{Region: "ca-central-1", WorkspaceID: "w"}, env: "ACXD_SDK_API_TOKEN"},
+// A MISSING TOKEN FAILS THE FIRST REQUEST, NOT New(). Terraform configures the provider whenever a
+// module uses it, even at `count = 0` with nothing in state, so failing in New() broke a plan that
+// had nothing to call. The check moved to Do(), like the workspace check before it, so this pins that
+// it was relocated, not dropped: no request is sent, and the message still names the env var and
+// explains that an explicit `= ""` is not a fallback (without that sentence the error reads as a lie
+// to anyone who does have the env var set).
+func TestMissingToken_NewSucceedsAndDoFailsClosed(t *testing.T) {
+	hits := 0
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		hits++
+		_, _ = w.Write([]byte(`{}`))
+	}))
+	defer srv.Close()
+
+	c, err := New(Config{Endpoint: srv.URL, WorkspaceID: "w"})
+	if err != nil {
+		t.Fatalf("New without a token: %v; the token is only needed by a request", err)
 	}
-	for name, tc := range cases {
-		t.Run(name, func(t *testing.T) {
-			_, err := New(tc.cfg)
-			if err == nil {
-				t.Fatalf("%s: expected an error, got nil", name)
-			}
-			for _, want := range []string{tc.env, `= ""`} {
-				if !strings.Contains(err.Error(), want) {
-					t.Errorf("%s: error %q does not mention %q", name, err, want)
-				}
-			}
-		})
+	if c.HasAPIToken() {
+		t.Fatal("HasAPIToken() = true with no token configured")
+	}
+	res, err := c.Do(t.Context(), "GET", "/sdk/flows", nil)
+	if err == nil {
+		t.Fatal("Do without a token: expected an error, got nil")
+	}
+	if res != nil {
+		t.Errorf("Do without a token returned a response: %+v", res)
+	}
+	if hits != 0 {
+		t.Errorf("Do without a token sent %d request(s); it must send none", hits)
+	}
+	for _, want := range []string{"api_token", "ACXD_SDK_API_TOKEN", `= ""`} {
+		if !strings.Contains(err.Error(), want) {
+			t.Errorf("error %q does not mention %q", err, want)
+		}
 	}
 }
 

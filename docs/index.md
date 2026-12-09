@@ -103,12 +103,15 @@ export ACXD_WORKSPACE_ID="0f0e0d0c-…"     # optional default scope, not a secr
 terraform plan
 ```
 
-`api_token` is required before the provider will call the API. `workspace_id` is
-optional — it is the default for resources that do not set their own — but with
-neither set, the first request fails closed rather than sending an empty header.
+`api_token` is required by every operation that calls the API, and the provider
+sends no request without one. `workspace_id` is optional — it is the default for
+resources that do not set their own — but with neither set, the first request fails
+closed rather than sending an empty header.
 
-`terraform validate`, `terraform providers schema`, and provider loading do not
-require credentials — only operations that call the API do.
+`terraform validate`, `terraform providers schema`, provider loading, and a plan with
+nothing to call do not require credentials. The provider configures without a token,
+so a module at `count = 0` can be planned before one exists; the first API call then
+fails with `api_token is required`.
 
 ### Read this before adopting it anywhere that matters
 
@@ -167,6 +170,8 @@ to tell them apart, rather than letting every resource fail separately.
 **It does not expire**, so a `401` is nearly always a `workspace_id` the token cannot reach or a `region` mismatch rather than a stale credential; all three failures look identical. The first token is issued in the Amazon Connect console; after that, an account-administrator token can issue more through the API (`CreateApiToken`).
 
 Like `endpoint`, an empty string counts as supplied and does not fall back to the environment; use `null` for that. Env: `ACXD_SDK_API_TOKEN`.
+
+Every API call needs it, and the provider sends no request without one. The provider still configures without it, so a module at `count = 0` can be planned before a token exists.
 - `endpoint` (String) Explicit SDK gateway base URL, for a private stage the region rule does not cover: an absolute `http`/`https` URL including any stage path. **Overrides `region`.**
 
 An empty string is rejected rather than treated as unset, so `endpoint = var.x` cannot silently fall back to `region` when `var.x` is `""` — use `null` for that. Env: `ACXD_SDK_URL`.

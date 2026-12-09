@@ -11,6 +11,16 @@ Renaming or retyping an attribute breaks existing state and is a major-version c
 
 ## [Unreleased]
 
+## [1.2.4] - 2026-12-09
+
+### Fixed
+
+- Provider: a missing `api_token` no longer fails provider configuration. Terraform configures the
+  provider whenever a module uses it, even at `count = 0` with nothing in state, so such a plan
+  failed with `api_token is required` although it had nothing to call. The provider now configures
+  without a token and sends no request without one: the first operation that calls the API fails
+  with the same message. This is what the documentation already described.
+
 ## [1.2.3] - 2026-12-08
 
 ### Fixed

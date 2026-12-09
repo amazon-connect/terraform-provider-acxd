@@ -103,12 +103,15 @@ export ACXD_WORKSPACE_ID="0f0e0d0c-…"     # optional default scope, not a secr
 terraform plan
 ```
 
-`api_token` is required before the provider will call the API. `workspace_id` is
-optional — it is the default for resources that do not set their own — but with
-neither set, the first request fails closed rather than sending an empty header.
+`api_token` is required by every operation that calls the API, and the provider
+sends no request without one. `workspace_id` is optional — it is the default for
+resources that do not set their own — but with neither set, the first request fails
+closed rather than sending an empty header.
 
-`terraform validate`, `terraform providers schema`, and provider loading do not
-require credentials — only operations that call the API do.
+`terraform validate`, `terraform providers schema`, provider loading, and a plan with
+nothing to call do not require credentials. The provider configures without a token,
+so a module at `count = 0` can be planned before one exists; the first API call then
+fails with `api_token is required`.
 
 ### Read this before adopting it anywhere that matters
 
