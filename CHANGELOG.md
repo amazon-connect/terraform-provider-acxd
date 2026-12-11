@@ -11,6 +11,15 @@ Renaming or retyping an attribute breaks existing state and is a major-version c
 
 ## [Unreleased]
 
+## [1.2.5] - 2026-12-11
+
+### Security
+
+- Requires Go 1.26.12 or later (the floor in `go.mod`, which `install.sh` builds with) and updates
+  `golang.org/x/net` to v0.64.0. They fix GO-2026-7049, GO-2026-7051 and GO-2026-7052 in `net/http`
+  and `golang.org/x/net`, which `govulncheck` reports as reachable from the provider's HTTP client in
+  builds on earlier versions.
+
 ## [1.2.4] - 2026-12-09
 
 ### Fixed
