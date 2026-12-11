@@ -4,6 +4,7 @@
 package client
 
 import (
+	"encoding/json"
 	"testing"
 )
 
@@ -40,6 +41,35 @@ func TestNormalizeNodes_injectsMessagesModalitiesMessageId(t *testing.T) {
 	}
 	if _, ok := msg["metadata"]; !ok {
 		t.Fatalf("message missing metadata: %#v", msg)
+	}
+}
+
+// A generative-journey node keeps fields the normalizer does not know about. Public SDK v0.7.0 added
+// promptVersion "latest" and a 60000 maximum on the journey timeout; acxd_flow passes both through
+// in nodes_json, so the only provider requirement is that NormalizeNodes adds keys and never drops
+// or rewrites one.
+func TestNormalizeNodes_preservesGenerativeJourneyFields(t *testing.T) {
+	const id = "c01ed665-c81d-4e0e-8cc9-857172a85df5"
+	nodes := map[string]any{
+		id: map[string]any{
+			"nodeId": id, "type": "basic",
+			"metadata": map[string]any{
+				"generativeJourney": map[string]any{"promptVersion": "latest", "timeout": float64(60000)},
+			},
+		},
+	}
+	NormalizeNodes(nodes)
+	b, err := json.Marshal(nodes)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var back map[string]any
+	if err := json.Unmarshal(b, &back); err != nil {
+		t.Fatal(err)
+	}
+	gj := back[id].(map[string]any)["metadata"].(map[string]any)["generativeJourney"].(map[string]any)
+	if gj["promptVersion"] != "latest" || gj["timeout"] != float64(60000) {
+		t.Fatalf("generativeJourney changed by NormalizeNodes: %#v", gj)
 	}
 }
 

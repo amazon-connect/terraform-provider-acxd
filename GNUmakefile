@@ -42,7 +42,7 @@ fmt:
 # Non-mutating counterpart of `fmt`, mirroring what CI enforces.
 .PHONY: fmtcheck
 fmtcheck:
-	@unformatted="$$(gofmt -l -s .)"; \
+	@unformatted="$$(find . -path './.*' -prune -o -name '*.go' -print | xargs gofmt -l -s)"; \
 	if [ -n "$$unformatted" ]; then \
 		echo "These files are not gofmt-clean; run 'make fmt':"; \
 		echo "$$unformatted"; \
