@@ -11,6 +11,16 @@ Renaming or retyping an attribute breaks existing state and is a major-version c
 
 ## [Unreleased]
 
+## [1.2.6] - 2026-12-18
+
+### Fixed
+
+- `acxd_workspace`: a refresh now sends the workspace's own id as `x-workspace-id` when neither the
+  resource nor the provider sets `workspace_id`, instead of sending no workspace header. A
+  configuration that creates its own workspace cannot set the provider's `workspace_id`, and a token
+  scoped to that workspace, such as one used for merge-request plans, needs the header to read it.
+  Administrator tokens read the workspace either way, so nothing changes for them.
+
 ## [1.2.5] - 2026-12-11
 
 ### Security
