@@ -209,6 +209,41 @@ func validateFlowGraph(nodesJSON string, declaredSlotTypes map[string]bool, untr
 		})
 	}
 
+	// --- a basic node's next step must be a node ----------------------------
+	//
+	// A WARNING, scoped to what was measured. Live through Amazon Connect (2026-12-18): a welcome flow
+	// `start -> basic` whose basic node's child has no `nodeId` built, deployed, and then answered every
+	// chat with the application's ACXD.Fallback reply ("I'm experiencing some technical difficulties"),
+	// while the same flow ending on an `end` node greeted the customer. The provider's own examples used
+	// to end that way. Other node types were not tested, so they are not flagged, and it stays a warning
+	// because the service accepts the graph.
+	var openEnded []string
+	for _, id := range sortedKeys(nodes) {
+		n := nodes[id]
+		if t, _ := n["type"].(string); t != "basic" {
+			continue
+		}
+		for _, child := range asList(n["childNodes"]) {
+			if c, ok := child.(map[string]any); ok {
+				if target, _ := c["nodeId"].(string); target == "" {
+					openEnded = append(openEnded, id)
+					break
+				}
+			}
+		}
+	}
+	if len(openEnded) > 0 {
+		out = append(out, flowFinding{
+			summary: "Basic node's next step has no node",
+			detail: "These `basic` nodes have a `childNodes` entry with no `nodeId`:\n\n  " + strings.Join(openEnded, "\n  ") +
+				"\n\nThe service accepts this and the application builds and deploys, but at runtime the conversation " +
+				"falls back to the application's \"technical difficulties\" reply instead of continuing (verified " +
+				"through Amazon Connect). End the flow on an `end` node instead:\n\n" +
+				"  childNodes = [{ nodeId = \"<end node id>\", conditions = [] }]\n" +
+				"  \"<end node id>\" = { nodeId = \"<end node id>\", type = \"end\", childNodes = [] }",
+		})
+	}
+
 	// --- a graph needs exactly one entry point ------------------------------
 	switch starts {
 	case 1: // the normal case

@@ -58,10 +58,14 @@ resource "acxd_knowledge_base_document" "d" {
 						}
 						return nil
 					}),
-					// Regression check: the LIST records name their timestamp `createdTimestamp`
-					// (raw storage records), and reading only `createdAt` left created_at silently
-					// null forever. Non-empty proves the right field is read.
+					// Regression check: the LIST once named this `createdTimestamp` (raw storage
+					// records), and reading only `createdAt` left created_at silently null. Since the
+					// service fix of December 2026 it is `createdAt`. Non-empty proves a name the
+					// provider reads is the one the service sends.
 					resource.TestCheckResourceAttrSet("acxd_knowledge_base_document.d", "created_at"),
+					// SDK v0.8.0 added updatedAt to the document summary. Non-empty proves the
+					// service returns it under one of the names applyDocumentSummary reads.
+					resource.TestCheckResourceAttrSet("acxd_knowledge_base_document.d", "updated_at"),
 				),
 			},
 			{Config: cfg, PlanOnly: true},

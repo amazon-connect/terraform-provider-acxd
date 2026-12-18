@@ -61,8 +61,13 @@ resource "acxd_flow" "welcome" {
     "greet" = {
       nodeId     = "greet"
       type       = "basic"
-      childNodes = [{ conditions = [] }]
+      childNodes = [{ nodeId = "4a5b6c7d-8e9f-4a0b-8c1d-2e3f4a5b6c7d", conditions = [] }]
       messages   = [{ type = "text", body = "Hi! This assistant was created by Terraform. How can I help?" }]
+    }
+    "4a5b6c7d-8e9f-4a0b-8c1d-2e3f4a5b6c7d" = {
+      nodeId     = "4a5b6c7d-8e9f-4a0b-8c1d-2e3f4a5b6c7d"
+      type       = "end"
+      childNodes = []
     }
   })
 }

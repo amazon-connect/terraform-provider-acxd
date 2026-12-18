@@ -271,6 +271,10 @@ carry shared secrets). `.gitignore` covers the usual names; don't add exceptions
 5. Add a `CHANGELOG.md` entry under `## [Unreleased]`, in the appropriate Keep-a-Changelog
  subsection: `### Added`, `### Changed`, `### Fixed`. If the change is a breaking one, say exactly
  what breaks.
+6. **A new resource ships with its data source** of the same name in the same change, with its own
+ unit tests, a live acceptance check, docs and an example. `TestEveryResourceHasADataSource` fails
+ a resource without one; the few resources that predate the rule are listed in that test, and the
+ list may only shrink.
 
 ## Releasing
 
