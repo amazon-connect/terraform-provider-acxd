@@ -11,6 +11,24 @@ Renaming or retyping an attribute breaks existing state and is a major-version c
 
 ## [Unreleased]
 
+## [1.3.1] - 2026-12-18
+
+### Fixed
+
+- `acxd_application_deployment`: a deployment whose `language_codes` include a language its build was
+  not built with is now refused before it is sent, with a message naming the language and the
+  build's languages. The service accepted such a deployment and then failed it with no reason on
+  the record. The check reads the build; if the build cannot be read, the deployment proceeds as
+  before.
+
+### Changed
+
+- `acxd_translation`: the documentation now says which language a conversation uses (the Amazon
+  Connect contact's language, set by the contact flow's Set voice block), that a missing
+  translation falls back to the main language's text, and that the workspace's languages do not
+  change what a deployed application serves. All three were verified end to end through Amazon
+  Connect.
+
 ## [1.3.0] - 2026-12-18
 
 ### Added
