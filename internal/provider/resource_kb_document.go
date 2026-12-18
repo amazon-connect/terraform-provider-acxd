@@ -50,6 +50,7 @@ type kbDocumentModel struct {
 	UploadURL       types.String `tfsdk:"upload_url"`
 	UploadFields    types.String `tfsdk:"upload_fields_json"`
 	CreatedAt       types.String `tfsdk:"created_at"`
+	UpdatedAt       types.String `tfsdk:"updated_at"`
 }
 
 func (r *kbDocumentResource) Metadata(_ context.Context, req resource.MetadataRequest, resp *resource.MetadataResponse) {
@@ -111,6 +112,10 @@ func (r *kbDocumentResource) Schema(_ context.Context, _ resource.SchemaRequest,
 			"created_at": schema.StringAttribute{
 				Computed:            true,
 				MarkdownDescription: "Server creation timestamp, as reported by ListKnowledgeBaseDocuments.",
+			},
+			"updated_at": schema.StringAttribute{
+				Computed:            true,
+				MarkdownDescription: "Server timestamp of the document's last change, as reported by ListKnowledgeBaseDocuments. Read-only. Null when the service does not report it.",
 			},
 		},
 	}
@@ -187,6 +192,7 @@ func (r *kbDocumentResource) Create(ctx context.Context, req resource.CreateRequ
 	// apply"). Registration precedes the byte upload, hence PENDING.
 	m.UploadStatus = types.StringValue("PENDING")
 	m.CreatedAt = types.StringNull()
+	m.UpdatedAt = types.StringNull()
 	// Pick up the server-reported status/timestamp when the listing already shows the
 	// document; best-effort, never fatal (the registration itself succeeded).
 	if lr := r.findInList(ctx, &m); lr.found == existsYes {
@@ -288,6 +294,10 @@ func (r *kbDocumentResource) Update(ctx context.Context, req resource.UpdateRequ
 	// framework refuses an unknown value after apply.
 	m.UploadStatus = prior.UploadStatus
 	m.CreatedAt = prior.CreatedAt
+	m.UpdatedAt = prior.UpdatedAt
+	if m.UpdatedAt.IsUnknown() {
+		m.UpdatedAt = types.StringNull()
+	}
 	if m.UploadStatus.IsNull() || m.UploadStatus.IsUnknown() {
 		m.UploadStatus = types.StringValue("PENDING")
 	}
@@ -366,12 +376,17 @@ func applyDocumentSummary(m *kbDocumentModel, sum map[string]any) {
 	if st, _ := sum["uploadStatus"].(string); st != "" {
 		m.UploadStatus = types.StringValue(st)
 	}
-	// The documents LIST is the one domain whose records say `createdTimestamp`, not `createdAt`
-	// (they are raw storage records — verified live 2026-09-13). Reading only `createdAt` here left
-	// `created_at` silently null forever. Keep `createdAt` as a fallback in case the service ever
-	// normalizes the field name.
-	if ts := sdkTimestampToString(firstStringAny(sum, "createdTimestamp", "createdAt")); !ts.IsNull() {
+	// The documents LIST used to return raw storage records, timestamps named `createdTimestamp` and
+	// `lastUpdatedTimestamp` (verified live 2026-09-13). A service fix renamed
+	// them to the model's `createdAt` and `updatedAt`: live in ca-central-1 since 2026-12-15, in all
+	// nine Regions since 2026-12-16, verified live 2026-12-16. Read the model names first and keep the
+	// old ones as a fallback for a Region or endpoint still on the old shape. `updatedAt` joined
+	// KnowledgeBaseDocumentSummary in public SDK v0.8.0.
+	if ts := sdkTimestampToString(firstStringAny(sum, "createdAt", "createdTimestamp")); !ts.IsNull() {
 		m.CreatedAt = ts
+	}
+	if ts := sdkTimestampToString(firstStringAny(sum, "updatedAt", "lastUpdatedTimestamp")); !ts.IsNull() {
+		m.UpdatedAt = ts
 	}
 }
 

@@ -101,12 +101,17 @@ resource "acxd_flow" "main" {
     "2c8e2f3a-4b5c-4d6e-9f0a-1b2c3d4e5f6a" = {
       nodeId     = "2c8e2f3a-4b5c-4d6e-9f0a-1b2c3d4e5f6a"
       type       = "basic"
-      childNodes = [{ conditions = [] }]
+      childNodes = [{ nodeId = "4a5b6c7d-8e9f-4a0b-8c1d-2e3f4a5b6c7d", conditions = [] }]
       messages = [{
         messageId = "3d7f3a4b-5c6d-4e7f-a0b1-2c3d4e5f6a7b"
         type      = "text"
         body      = "Lifecycle probe. Context value: {Context.zzprobeLifecycleVar}"
       }]
+    }
+    "4a5b6c7d-8e9f-4a0b-8c1d-2e3f4a5b6c7d" = {
+      nodeId     = "4a5b6c7d-8e9f-4a0b-8c1d-2e3f4a5b6c7d"
+      type       = "end"
+      childNodes = []
     }
   })
 

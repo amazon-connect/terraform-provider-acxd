@@ -11,6 +11,33 @@ Renaming or retyping an attribute breaks existing state and is a major-version c
 
 ## [Unreleased]
 
+## [1.3.2] - 2026-12-18
+
+### Added
+
+- `acxd_knowledge_base_document`: new read-only `updated_at` attribute, the time the service last
+  changed the document, as reported by the knowledge base document listing. It is null when the
+  service does not report it.
+
+### Fixed
+
+- `data.acxd_translation`: reading a resource in its main language right after it was created could
+  return an empty translation, because the service fills in a resource's own text about a second
+  after the write. An empty main-language read is now retried for up to about 10 seconds. Reads in
+  other languages are not retried, since an empty translation is a normal answer there.
+- Examples: every example flow now ends on an `end` node. They ended with a `basic` node whose next
+  step named no node, which builds and deploys but, verified through Amazon Connect, answers every
+  chat with the application's fallback reply ("I'm experiencing some technical difficulties")
+  instead of the flow's messages. A configuration copied from an example should end its flows the
+  same way.
+
+### Changed
+
+- `acxd_flow`: warns at plan time about a `basic` node with a `childNodes` entry that has no
+  `nodeId`, naming the node and showing the `end`-node fix. It is a warning because the service
+  accepts the graph.
+
+
 ## [1.3.1] - 2026-12-18
 
 ### Fixed

@@ -68,6 +68,7 @@ output "policy_pdf_upload_url" {
 
 - `created_at` (String) Server creation timestamp, as reported by ListKnowledgeBaseDocuments.
 - `id` (String) Composite id `knowledge_base_id/document_id`.
+- `updated_at` (String) Server timestamp of the document's last change, as reported by ListKnowledgeBaseDocuments. Read-only. Null when the service does not report it.
 - `upload_fields_json` (String, Sensitive) Pre-signed POST form fields as JSON (policy + signature). Sensitive: it authorizes a write.
 - `upload_status` (String) `PENDING` | `UPLOADED` | `DELETED`. A newly registered document is `PENDING` until the bytes are POSTed.
 - `upload_url` (String, Sensitive) Pre-signed upload URL returned by the last write. Short-lived and re-issued on every create/update. Sensitive: it authorizes a write.

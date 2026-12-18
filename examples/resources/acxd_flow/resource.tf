@@ -75,13 +75,18 @@ resource "acxd_flow" "authenticate" {
     "3d7f3a4b-5c6d-4e7f-a0b1-2c3d4e5f6a7b" = {
       nodeId = "3d7f3a4b-5c6d-4e7f-a0b1-2c3d4e5f6a7b"
       type   = "basic"
-      # a childNode with no nodeId is a dangling edge, i.e. the end of the flow
-      childNodes = [{ conditions = [] }]
+      # End the flow on an `end` node. A child with no nodeId (a dangling edge) makes the conversation fall back to "technical difficulties" at runtime.
+      childNodes = [{ nodeId = "4a5b6c7d-8e9f-4a0b-8c1d-2e3f4a5b6c7d", conditions = [] }]
       messages = [{
         messageId = "5f9b5c6d-7e8f-4a9b-b2d3-4e5f6a7b8c9d"
         type      = "text"
         body      = "Thanks! Looking up the account for {customerId:NLX.AlphaNumeric}."
       }]
+    }
+    "4a5b6c7d-8e9f-4a0b-8c1d-2e3f4a5b6c7d" = {
+      nodeId     = "4a5b6c7d-8e9f-4a0b-8c1d-2e3f4a5b6c7d"
+      type       = "end"
+      childNodes = []
     }
   })
 }

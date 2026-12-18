@@ -17,12 +17,17 @@ resource "acxd_flow" "welcome" {
     "7a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d" = {
       nodeId     = "7a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d"
       type       = "basic"
-      childNodes = [{ conditions = [] }]
+      childNodes = [{ nodeId = "4a5b6c7d-8e9f-4a0b-8c1d-2e3f4a5b6c7d", conditions = [] }]
       messages = [{
         messageId = "5c3d4e5f-6a7b-4c8d-9e0f-1a2b3c4d5e6f"
         type      = "text"
         body      = "Hello. How can I help with your policy today?"
       }]
+    }
+    "4a5b6c7d-8e9f-4a0b-8c1d-2e3f4a5b6c7d" = {
+      nodeId     = "4a5b6c7d-8e9f-4a0b-8c1d-2e3f4a5b6c7d"
+      type       = "end"
+      childNodes = []
     }
   })
 }

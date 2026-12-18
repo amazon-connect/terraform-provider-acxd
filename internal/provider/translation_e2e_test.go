@@ -12,6 +12,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/amazon-connect/terraform-provider-acxd/internal/client"
 	"github.com/hashicorp/terraform-plugin-framework/diag"
@@ -369,4 +370,63 @@ data "acxd_translation" "missing" {
 			},
 		},
 	})
+}
+
+// A resource's own text appears a moment after it is written (measured live: up to about 1.5 s after a
+// flow is created). An empty main-language answer is retried; an empty answer in any other language is
+// an ordinary result and is returned at once.
+func TestTranslationDataSource_RetriesAnEmptyMainLanguageOnly(t *testing.T) {
+	requireTerraformBinary(t)
+	old := translationRetryUnit
+	translationRetryUnit = time.Millisecond
+	t.Cleanup(func() { translationRetryUnit = old })
+
+	var mu sync.Mutex
+	gets := map[string]int{}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		defer mu.Unlock()
+		switch {
+		case r.Method == http.MethodGet && r.URL.Path == "/sdk/flows/greetFlow":
+			writeJSON(w, http.StatusOK, map[string]any{"flowId": "greetFlow", "mainLanguageCode": "en-US"})
+		case r.Method == http.MethodGet && r.URL.Path == "/sdk/translations":
+			lang := r.URL.Query().Get("languageCode")
+			gets[lang]++
+			content := map[string]any{}
+			if lang == "en-US" && gets[lang] >= 3 { // empty twice, then the text
+				content = map[string]any{i18nNode: map[string]any{i18nMsg: map[string]any{"text": "Hello."}}}
+			}
+			writeJSON(w, http.StatusOK, map[string]any{"translations": map[string]any{"flow": content}})
+		default:
+			writeJSON(w, http.StatusOK, map[string]any{"items": []any{}})
+		}
+	}))
+	t.Cleanup(srv.Close)
+	resource.UnitTest(t, resource.TestCase{
+		ProtoV6ProviderFactories: testAccProtoV6ProviderFactories,
+		Steps: []resource.TestStep{{
+			Config: i18nProvider(srv.URL) + `
+data "acxd_translation" "src" {
+  resource_type       = "flow"
+  resource_identifier = "greetFlow"
+  language_code       = "en-US"
+}
+data "acxd_translation" "es" {
+  resource_type       = "flow"
+  resource_identifier = "greetFlow"
+  language_code       = "es-US"
+}
+`,
+			Check: resource.ComposeAggregateTestCheckFunc(
+				resource.TestCheckResourceAttrWith("data.acxd_translation.src", "translations_json", containsAll("Hello.")),
+				resource.TestCheckResourceAttr("data.acxd_translation.es", "translations_json", "{}"),
+			),
+		}},
+	})
+	mu.Lock()
+	defer mu.Unlock()
+	// Each data source is read on plan and on apply. es-US must be one GET per read, never retried.
+	if gets["es-US"] > 3 {
+		t.Errorf("an empty es-US translation was retried: %d GETs", gets["es-US"])
+	}
 }
