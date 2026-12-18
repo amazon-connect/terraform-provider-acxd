@@ -15,6 +15,12 @@ variable "policy_webhook_secret" {
   sensitive   = true
 }
 
+variable "crm_client_secret" {
+  description = "OAuth client secret issued by the CRM's authorization server."
+  type        = string
+  sensitive   = true
+}
+
 # An external data request: ACXD POSTs the request payload to your endpoint mid-conversation
 # and exposes the response under the flow variable named by data_request_id.
 resource "acxd_data_request" "get_policy" {
@@ -88,5 +94,54 @@ resource "acxd_data_request" "lookup_claim" {
   response_schema = jsonencode({
     type       = "object"
     properties = { status = { type = "string" } }
+  })
+}
+
+# OAuth 2.0 client credentials. An `oauth` data request is not called itself: it holds the
+# settings ACXD uses to fetch an access token for the data requests that name it in
+# `oauth_data_request_id`. Keep the client secret in an `acxd_secret` and refer to it as
+# `{<name>:NLX.Secret}`; the provider refuses a plaintext secret here.
+resource "acxd_secret" "crm_oauth" {
+  name     = "exampleCrmOauthSecret"
+  value_wo = var.crm_client_secret # write-only: never stored in plan or state
+  # Increment to send a new value.
+  value_wo_version = 1
+}
+
+resource "acxd_data_request" "crm_token" {
+  data_request_id = "exampleCrmToken"
+  type            = "object"
+
+  webhook = {
+    implementation = "oauth"
+    oauth = {
+      token_endpoint_url = "https://auth.example.com/oauth2/token"
+      client_id          = "acxd-insurance-assistant"
+      client_secret      = "{${acxd_secret.crm_oauth.name}:NLX.Secret}"
+      scopes             = "policies.read"
+      client_auth_method = "client_secret_basic"
+    }
+  }
+}
+
+# The data request that calls the API. ACXD sends the access token as its
+# `Authorization: Bearer` header; don't set an Authorization header yourself.
+resource "acxd_data_request" "policy_details" {
+  data_request_id = "examplePolicyDetails"
+  type            = "object"
+
+  webhook = {
+    implementation        = "external"
+    method                = "GET"
+    oauth_data_request_id = acxd_data_request.crm_token.data_request_id
+    environments = {
+      production  = { url = "https://api.example.com/policies" }
+      development = { url = "https://api-dev.example.com/policies" }
+    }
+  }
+
+  response_schema = jsonencode({
+    type       = "object"
+    properties = { policyNumber = { type = "string" }, status = { type = "string" } }
   })
 }

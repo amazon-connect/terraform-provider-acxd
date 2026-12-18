@@ -96,11 +96,15 @@ var _ resource.ResourceWithValidateConfig = &dataRequestResource{}
 // handler. The model is missing a working value — worth reporting rather than mirroring.
 var (
 	webhookMethods         = []string{"DELETE", "GET", "PATCH", "POST", "PUT"}
-	webhookImplementations = []string{"external", "flow-module", "inline-static", "mcp"}
+	webhookImplementations = []string{"external", "flow-module", "inline-static", "mcp", "oauth"}
 	// Upstream typed `environments` on 2026-08-19 (production/development, url required), which is what
 	// this list already said from probing the live service — so the model caught up rather than changing
 	// anything here.
 	webhookEnvironmentNames = []string{"development", "production"}
+	// The OAuth enums (SDK v0.8.0). The service rejects any other value with a 400, and fills in
+	// `client_credentials` when grantType is omitted (both live-verified 2026-12-18).
+	webhookOAuthGrantTypes        = []string{"client_credentials"}
+	webhookOAuthClientAuthMethods = []string{"client_secret_basic", "client_secret_post"}
 )
 
 type webhookHeaderModel struct {
@@ -139,6 +143,19 @@ type webhookModel struct {
 	// FlowModule and FlowModuleEnvironments are for `implementation = "flow-module"`.
 	FlowModule             *webhookFlowModuleModel              `tfsdk:"flow_module"`
 	FlowModuleEnvironments map[string]webhookFlowModuleEnvModel `tfsdk:"flow_module_environments"`
+	// OAuth is for `implementation = "oauth"`; OAuthDataRequestID links an external request to one.
+	OAuth              *webhookOAuthModel `tfsdk:"oauth"`
+	OAuthDataRequestID types.String       `tfsdk:"oauth_data_request_id"`
+}
+
+// webhookOAuthModel is the SDK's WebhookOAuthConfig (v0.8.0).
+type webhookOAuthModel struct {
+	GrantType        types.String `tfsdk:"grant_type"`
+	TokenEndpointURL types.String `tfsdk:"token_endpoint_url"`
+	ClientID         types.String `tfsdk:"client_id"`
+	ClientSecret     types.String `tfsdk:"client_secret"`
+	Scopes           types.String `tfsdk:"scopes"`
+	ClientAuthMethod types.String `tfsdk:"client_auth_method"`
 }
 
 // webhookFlowModuleModel is the SDK's FlowModuleConfig.
@@ -226,9 +243,10 @@ func webhookSchemaAttribute() schema.SingleNestedAttribute {
 			"so URLs and methods stay readable in plan output.",
 		Attributes: map[string]schema.Attribute{
 			"implementation": schema.StringAttribute{
-				Required:            true,
-				Validators:          []validator.String{stringOneOf(webhookImplementations...)},
-				MarkdownDescription: "One of `" + strings.Join(webhookImplementations, "`, `") + "`. External-mode calls a real endpoint; `inline-static` returns `code` verbatim.",
+				Required:   true,
+				Validators: []validator.String{stringOneOf(webhookImplementations...)},
+				MarkdownDescription: "One of `" + strings.Join(webhookImplementations, "`, `") + "`. External-mode calls a real endpoint; `inline-static` returns `code` verbatim; " +
+					"`oauth` holds OAuth 2.0 client credentials whose access token other data requests send (see `oauth`).",
 			},
 			"method": schema.StringAttribute{
 				Optional:            true,
@@ -306,6 +324,8 @@ func webhookSchemaAttribute() schema.SingleNestedAttribute {
 					},
 				},
 			},
+			"oauth":                 webhookOAuthSchemaAttribute(),
+			"oauth_data_request_id": webhookOAuthLinkSchemaAttribute(),
 		},
 	}
 }
@@ -383,12 +403,12 @@ func (r *dataRequestResource) ValidateConfig(ctx context.Context, req resource.V
 	}
 	var fs []flowFinding
 	if typed != nil {
-		fs = flowModuleFindings(typed.flowModuleView())
+		fs = append(flowModuleFindings(typed.flowModuleView()), oauthFindings(typed.oauthView())...)
 	} else if s, ok := knownString(webhookJSON); ok && !typedSet {
 		var wh map[string]any
 		// Invalid JSON is reported by buildWebhookBody with its own message; not repeated here.
 		if json.Unmarshal([]byte(s), &wh) == nil {
-			fs = flowModuleFindings(flowModuleViewFromJSON(wh))
+			fs = append(flowModuleFindings(flowModuleViewFromJSON(wh)), oauthFindings(oauthViewFromJSON(wh))...)
 		}
 	}
 	for _, f := range fs {
@@ -794,6 +814,12 @@ func (w *webhookModel) toAPI() (map[string]any, error) {
 		}
 		out["flowModuleEnvironments"] = envs
 	}
+	if o := w.OAuth; o != nil {
+		out["oauth"] = o.toAPI()
+	}
+	if s, ok := knownString(w.OAuthDataRequestID); ok {
+		out["oauthDataRequestId"] = s
+	}
 	return out, nil
 }
 
@@ -815,10 +841,13 @@ func flowModuleEntryToAPI(moduleID, alias types.String, version types.Int64) map
 }
 
 // typedWebhookKeys are the WebhookConfig keys the typed `webhook` block represents. Anything else
-// (`flowModule`, `mcp`, `provider`, and whatever the service adds next) has no typed home.
+// (`flowModule`, `mcp`, `provider`, and whatever the service adds next) has no typed home. The OAuth
+// keys are here because the typed block models all of WebhookOAuthConfig, so an OAuth data request,
+// or an external one linked to it, imports into the typed block.
 var typedWebhookKeys = map[string]bool{
 	"implementation": true, "method": true, "version": true, "sendContext": true,
 	"code": true, "url": true, "headers": true, "environments": true,
+	"oauth": true, "oauthDataRequestId": true,
 }
 
 // webhookNeedsJSON reports whether an imported webhook carries configuration the typed block
@@ -919,6 +948,8 @@ func webhookFromAPI(b map[string]any) *webhookModel {
 			}
 		}
 	}
+	w.OAuth = webhookOAuthFromAPI(b["oauth"])
+	w.OAuthDataRequestID = dsString(b, "oauthDataRequestId")
 	return w
 }
 

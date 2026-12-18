@@ -46,6 +46,8 @@ func TestSensitiveAttributeInventory(t *testing.T) {
 		"acxd_data_request.webhook.headers[].value":                "webhook shared secrets",
 		"acxd_data_request.webhook.environments{}.headers[].value": "per-environment webhook shared secrets",
 		"acxd_secret.value": "the secret itself; write-only at the API",
+		// A reference, not the secret (plan time refuses a plaintext value), but the model marks it @sensitive.
+		"acxd_data_request.webhook.oauth.client_secret": "OAuth client secret reference; a plaintext secret here would be stored and returned on every read",
 
 		// --- write-only twins: Terraform never stores these in plan or state ----------
 		// Still Sensitive, because the value is shown nowhere and must not appear in plan output
@@ -95,7 +97,9 @@ var secretishName = regexp.MustCompile(`(?i)secret|token|password|passwd|credent
 
 // Names that match the heuristic but are legitimately not secret. Each needs a reason, so the
 // exemption is a decision rather than a way to silence the check.
-var notActuallySecret = map[string]string{}
+var notActuallySecret = map[string]string{
+	"acxd_data_request.webhook.oauth.token_endpoint_url": "the authorization server's public token URL; the token it issues is never stored",
+}
 
 func TestSecretishNamesAreMarkedSensitive(t *testing.T) {
 	sensitive := map[string]bool{}

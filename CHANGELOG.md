@@ -11,6 +11,34 @@ Renaming or retyping an attribute breaks existing state and is a major-version c
 
 ## [Unreleased]
 
+## [1.4.0] - 2026-12-18
+
+### Added
+
+- `acxd_data_request`: OAuth 2.0 client credentials, from public SDK v0.8.0.
+  - `webhook.implementation = "oauth"` with the new `webhook.oauth` block (token endpoint, client
+    id, client secret, scopes, client auth method) creates a data request that holds the
+    credentials. It is not called itself.
+  - The new `webhook.oauth_data_request_id` links an `external` data request to it. ACXD then
+    fetches an access token and sends it as that request's `Authorization: Bearer` header.
+  - Both import into the typed `webhook` block.
+- `acxd_data_request`: plan-time checks for OAuth, because the service accepts all of these on
+  write:
+  - **Errors:** a `client_secret` that is not a `{<name>:NLX.Secret}` reference to an
+    `acxd_secret` (the service would store a plaintext secret as written and return it on every
+    read, and fails it at conversation time); a token endpoint that is not `https://`;
+    `implementation = "oauth"` with no `oauth` block; an `oauth_data_request_id` that is not a
+    valid data request id. The secret check never prints the value.
+  - **Warnings:** an `oauth` block on a non-`oauth` webhook; `oauth_data_request_id` on a data
+    request that is not `external` or `mcp`; an `Authorization` header beside
+    `oauth_data_request_id`, which the token replaces.
+
+### Changed
+
+- The provider now tracks public SDK v0.8.0. Its new export operations (`ExportResource`,
+  `GetResourceExport`) start and read a one-off download, which is a command rather than
+  configuration, so the provider does not cover them.
+
 ## [1.3.2] - 2026-12-18
 
 ### Added
