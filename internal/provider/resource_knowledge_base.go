@@ -67,7 +67,7 @@ func (r *knowledgeBaseResource) Schema(_ context.Context, _ resource.SchemaReque
 		Attributes: map[string]schema.Attribute{
 			"workspace_id": workspaceIDAttribute(),
 			"timeouts":     timeoutsDeleteSchema("3m"),
-			"id":           schema.StringAttribute{Computed: true, MarkdownDescription: "Server-assigned KB UUID."},
+			"id":           schema.StringAttribute{Computed: true, MarkdownDescription: "Server-assigned KB UUID.", PlanModifiers: []planmodifier.String{stringplanmodifier.UseStateForUnknown()}},
 			"name":         schema.StringAttribute{Required: true, MarkdownDescription: "Knowledge base name, 1-100 chars matching `^[A-Za-z0-9 _-]+$`. Not unique server-side, and `data.acxd_knowledge_base` refuses an ambiguous name — keep it distinct."},
 			"type":         schema.StringAttribute{Required: true, MarkdownDescription: "static|dynamic|articles|custom|integration|documents|connectKnowledgeBase. `connectKnowledgeBase` points at an Amazon Bedrock knowledge base already attached to your Amazon Connect instance; its pointer fields are not part of the public SDK model, so this provider cannot set them."},
 			"description": schema.StringAttribute{

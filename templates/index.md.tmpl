@@ -426,6 +426,8 @@ apply.
 | [`acxd_programmatic_user`](resources/programmatic_user.md) | Yes |
 | [`acxd_role`](resources/role.md) | Yes |
 | [`acxd_workspace`](resources/workspace.md) | Yes — create, read, import, in-place update and delete, exercised against a live **prod** workspace. No acceptance test on purpose: the collection holds colleagues' tenancies, so the sweeper is barred from it |
+| [`acxd_translation`](resources/translation.md) | Yes, for flows, Live Sync scripts and knowledge bases. Slot type translations are refused by the service today (`500`); translate those in the console |
+| [`acxd_workspace_languages`](resources/workspace_languages.md) | Yes, against the sandbox workspace, whose original list the test restores |
 
 ## Data Sources
 
@@ -477,6 +479,8 @@ service returning 500 after a successful create.
 | [`acxd_slot_type`](data-sources/slot_type.md) | One custom slot type, by `slot_type_id`. | Yes |
 | [`acxd_team`](data-sources/team.md) | The caller's team, which is an Amazon Connect instance. Requires an administrator token. | No |
 | [`acxd_workspace`](data-sources/workspace.md) | One workspace, by `id` or `name`. | No |
+| [`acxd_translation`](data-sources/translation.md) | One resource's translation in one language. In the main language, the resource's own text and ids. | Yes |
+| [`acxd_workspace_languages`](data-sources/workspace_languages.md) | The workspace's languages. | Yes |
 | [`acxd_workspaces`](data-sources/workspaces.md) | **Every workspace the API key can reach**, not just the configured one. Read the warning on that page before using it: on a shared Connect instance most of them belong to other people. | No |
 
 To bring an existing resource under *management* rather than merely read it, use

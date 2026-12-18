@@ -12,6 +12,8 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 )
 
@@ -55,7 +57,7 @@ func (r *kbArticleResource) Schema(_ context.Context, _ resource.SchemaRequest, 
 		MarkdownDescription: "A knowledge base article (question + text responses).",
 		Attributes: map[string]schema.Attribute{
 			"workspace_id":      workspaceIDAttribute(),
-			"id":                schema.StringAttribute{Computed: true, MarkdownDescription: "Server article id."},
+			"id":                schema.StringAttribute{Computed: true, MarkdownDescription: "Server article id.", PlanModifiers: []planmodifier.String{stringplanmodifier.UseStateForUnknown()}},
 			"knowledge_base_id": schema.StringAttribute{Required: true, MarkdownDescription: "Parent KB id (e.g. acxd_knowledge_base.kb.id)."},
 			"question": schema.StringAttribute{
 				Required:            true,

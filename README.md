@@ -45,7 +45,7 @@ resource "acxd_application_deployment" "production" {
 }
 ```
 
-**21 resource types and 21 data sources**, every one scopable to a workspace. A complete 41-resource
+**23 resource types and 23 data sources**, every one scopable to a workspace. A complete 41-resource
 insurance application — ten flows, the data requests that call its webhooks, slot types, context variables,
 and a knowledge base with its articles — deploys in **one `terraform apply`**.
 
@@ -75,7 +75,7 @@ mkdir acxd-quickstart && cd acxd-quickstart
 cat > main.tf <<'EOF'
 terraform {
   required_providers {
-    acxd = { source = "amazon-connect/acxd", version = "1.2.6" }
+    acxd = { source = "amazon-connect/acxd", version = "1.3.0" }
   }
 }
 
@@ -289,7 +289,7 @@ Known gaps:
 ```
 main.go                             plugin entrypoint (providerserver.Serve); `version` via -ldflags at release
 internal/client/client.go           SDK HTTP client, retry/backoff, write-time normalizers
-internal/provider/provider.go       provider schema + config; registers 21 resources + 21 data sources
+internal/provider/provider.go       provider schema + config; registers 23 resources + 23 data sources
 internal/provider/resource_*.go     one file per resource type
 internal/provider/datasource_*.go   the 21 read-only data sources (shared lookup in datasource_lookup.go)
 internal/provider/refresh_helpers.go  shared refresh/hydration helpers and the tri-state `existence` type
@@ -297,7 +297,7 @@ internal/provider/typed_helpers.go  plan-time validators, the auth-vs-missing-ro
                                     `listFindErr` — the LIST-and-filter read path for domains with no GET-by-id
 internal/provider/create_rate_limit.go  the shared create mutex + narrow retry
 internal/provider/planmodifiers.go  ForceNew helper for list attrs; jsonSemanticEquality
-docs/                               registry-shaped docs: 21 resource pages + 21 data-source pages
+docs/                               registry-shaped docs: 23 resource pages + 23 data-source pages
 SUPPORT.md                          for USERS: installing, token handling, config reference, troubleshooting
 SECURITY.md                         reporting a vulnerability; credentials, what lands in state, threat surface
 CONTRIBUTING.md                     for CHANGES: build, tests, and the four non-negotiable rules
