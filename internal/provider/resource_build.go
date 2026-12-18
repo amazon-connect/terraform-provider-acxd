@@ -76,7 +76,7 @@ func (r *buildResource) Schema(_ context.Context, _ resource.SchemaRequest, resp
 					"build is visible rather than silent.",
 			},
 			"timeouts": timeoutsCreateSchema("5m"),
-			"id":       schema.StringAttribute{Computed: true, MarkdownDescription: "Same as `build_id` — the UUID CreateApplicationBuild assigned."},
+			"id":       schema.StringAttribute{Computed: true, MarkdownDescription: "Same as `build_id` — the UUID CreateApplicationBuild assigned.", PlanModifiers: []planmodifier.String{stringplanmodifier.UseStateForUnknown()}},
 			"application_id": schema.StringAttribute{
 				Required:            true,
 				MarkdownDescription: "Application this build is cut from (e.g. `acxd_application.assistant.id`). Changing it replaces the build: builds are addressed under one application and cannot be moved.",

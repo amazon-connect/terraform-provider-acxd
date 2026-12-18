@@ -250,8 +250,10 @@ func webhookSchemaAttribute() schema.SingleNestedAttribute {
 				MarkdownDescription: "Static response body, for `implementation = \"inline-static\"`.",
 			},
 			"url": schema.StringAttribute{
-				Optional:            true,
-				MarkdownDescription: "Single endpoint URL. Prefer `environments` — external-mode applications need BOTH `production` and `development`.",
+				Optional: true,
+				MarkdownDescription: "Single endpoint URL. Prefer `environments` — external-mode applications need BOTH `production` and `development`. " +
+					"The service checks that the URL's host resolves when the data request is written: an unresolvable host fails with " +
+					"`500 InternalServerException` \"Unable to validate URL target; request blocked.\"",
 			},
 			"headers": webhookHeadersSchema(" for every environment"),
 			"environments": schema.MapNestedAttribute{

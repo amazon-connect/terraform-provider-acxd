@@ -146,7 +146,7 @@ Optional:
 - `headers` (Attributes List) Custom headers sent with the request for every environment. (see [below for nested schema](#nestedatt--webhook--headers))
 - `method` (String) HTTP method: `DELETE`, `GET`, `PATCH`, `POST`, `PUT`.
 - `send_context` (Boolean) Whether ACXD includes conversation context (`acxd_context`) in the request body.
-- `url` (String) Single endpoint URL. Prefer `environments` — external-mode applications need BOTH `production` and `development`.
+- `url` (String) Single endpoint URL. Prefer `environments` — external-mode applications need BOTH `production` and `development`. The service checks that the URL's host resolves when the data request is written: an unresolvable host fails with `500 InternalServerException` "Unable to validate URL target; request blocked."
 - `version` (Number) Webhook contract version. **The service does not use this value**, so setting it changes nothing on the wire. Kept for compatibility with existing configurations; it is stable in state because Read does not refresh the typed block.
 
 <a id="nestedatt--webhook--environments"></a>

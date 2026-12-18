@@ -88,7 +88,7 @@ output "team_sandbox_workspace_id" {
 
 ### Required
 
-- `name` (String) Workspace name, 1-36 characters matching `^[A-Za-z0-9 ,.'-]+$`. **Underscores are not allowed** — the service rejects them without naming the character.
+- `name` (String) Workspace name, 1-36 characters matching `^[A-Za-z0-9 ,.'-]+$`. **Underscores are not allowed** — the service rejects them without naming the character. Names are **unique per Amazon Connect instance**: creating a second workspace with a name already in use fails with `409 ConflictException`.
 
 ### Optional
 

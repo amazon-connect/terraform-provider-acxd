@@ -129,7 +129,7 @@ func (r *deploymentResource) Schema(_ context.Context, _ resource.SchemaRequest,
 		Attributes: map[string]schema.Attribute{
 			"workspace_id": workspaceIDAttribute(),
 			"timeouts":     timeoutsCreateSchema("5m"),
-			"id":           schema.StringAttribute{Computed: true, MarkdownDescription: "Server deployment id (UUID)."},
+			"id":           schema.StringAttribute{Computed: true, MarkdownDescription: "Server deployment id (UUID).", PlanModifiers: []planmodifier.String{stringplanmodifier.UseStateForUnknown()}},
 			"application_id": schema.StringAttribute{
 				Required:            true,
 				MarkdownDescription: "Application that owns the deployment (e.g. `acxd_application.assistant.id`). ForceNew: the deployment record lives under one application and its API path needs both halves.",

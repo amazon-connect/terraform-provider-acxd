@@ -415,6 +415,8 @@ func (p *acxdProvider) Resources(_ context.Context) []func() resource.Resource {
 		NewLiveSyncScriptDeploymentResource,
 		NewRoleResource,
 		NewProgrammaticUserResource,
+		NewTranslationResource,
+		NewWorkspaceLanguagesResource,
 	}
 }
 
@@ -441,6 +443,8 @@ func (p *acxdProvider) DataSources(_ context.Context) []func() datasource.DataSo
 		NewModalityDataSource,
 		NewProgrammaticUserDataSource,
 		NewWorkspaceDataSource,
+		NewTranslationDataSource,
+		NewWorkspaceLanguagesDataSource,
 	}
 }
 

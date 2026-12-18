@@ -127,7 +127,9 @@ func (r *workspaceResource) Schema(_ context.Context, _ resource.SchemaRequest, 
 			"name": schema.StringAttribute{
 				Required: true,
 				MarkdownDescription: "Workspace name, 1-36 characters matching `^[A-Za-z0-9 ,.'-]+$`. " +
-					"**Underscores are not allowed** — the service rejects them without naming the character.",
+					"**Underscores are not allowed** — the service rejects them without naming the character. " +
+					"Names are **unique per Amazon Connect instance**: creating a second workspace with a name " +
+					"already in use fails with `409 ConflictException`.",
 				Validators: []validator.String{
 					stringMaxLen(36),
 					stringMatchesPattern{re: workspaceNamePattern,
@@ -246,8 +248,8 @@ func (r *workspaceResource) Create(ctx context.Context, req resource.CreateReque
 		// Without an id there is nothing to manage, and writing state anyway would strand the
 		// workspace outside Terraform with no way to import it.
 		resp.Diagnostics.AddError("Create workspace returned no workspaceId",
-			"The workspace may have been created. Check `GET /sdk/workspaces` before retrying, "+
-				"since a second attempt would create a duplicate: names are not unique.")
+			"The workspace may have been created. Check `GET /sdk/workspaces` before retrying: names "+
+				"are unique per instance, so a retry with the same name fails with 409 if it was.")
 		return
 	}
 	m.settleComputed()

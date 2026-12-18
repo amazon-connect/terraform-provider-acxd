@@ -182,6 +182,11 @@ var accProbes = map[string]accProbe{
 	// A publication cannot be un-published: the API has no delete for one, so the record survives and
 	// only leaves Terraform's state. Same asserted-unverifiable as the two build types.
 	"acxd_knowledge_base_publication": {undeletable: "the SDK has no DeleteKnowledgeBasePublication operation"},
+	// Neither is a record that a list can show gone. A translation is cleared by writing an empty one
+	// (there is no DeleteResourceTranslations), which TestAccTranslation reads back. A workspace always
+	// keeps at least one language, so destroy only stops managing the list.
+	"acxd_translation":         {undeletable: "the SDK has no DeleteResourceTranslations; destroy writes an empty translation, checked by TestAccTranslation"},
+	"acxd_workspace_languages": {undeletable: "the SDK has no delete: a workspace always keeps at least one language, so destroy only stops managing the list"},
 	"acxd_live_sync_script_deployment": {list: "/sdk/live-sync-scripts/%s/deployments",
 		parentAttr: "live_sync_script_id",
 		idKeys:     []string{"deploymentId", "id"}},

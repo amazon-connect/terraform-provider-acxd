@@ -11,6 +11,43 @@ Renaming or retyping an attribute breaks existing state and is a major-version c
 
 ## [Unreleased]
 
+## [1.3.0] - 2026-12-18
+
+### Added
+
+- `acxd_translation`: the translated content of one resource in one language: a flow's messages, a
+  Live Sync script's steps, or a Q&A knowledge base's articles (and a slot type's values, which the
+  service currently refuses). It owns the whole translation for that resource and language, because
+  the service replaces it on every write. It refuses a translation of the resource's main language,
+  which the service accepts and ignores, and it warns about ids the resource does not have and about
+  a language the workspace has not enabled. Include its `translations_json` in the application
+  build's `content_hash`, because translations ship in the build. Add
+  `replace_triggered_by = [<the resource>]`, because a translation is lost when its resource is
+  replaced.
+- `acxd_workspace_languages`: the languages a workspace supports. Destroying it leaves the languages
+  as they are, because a workspace always keeps at least one. It never runs the console's "Apply
+  languages", which rewrites every flow's, Live Sync script's and knowledge base's `language_codes`
+  and would show as drift on each one Terraform manages. It warns when the list leaves out a
+  resource's main language.
+- `data.acxd_translation` and `data.acxd_workspace_languages`: read a translation or a workspace's
+  languages without managing them. Read in the resource's main language, `data.acxd_translation`
+  returns the resource's own text with every id, which are the ids `acxd_translation` takes.
+
+### Fixed
+
+- `acxd_application_build`, `acxd_application_deployment`, `acxd_slot_type`,
+  `acxd_knowledge_base`, `acxd_knowledge_base_article`: an in-place update no longer plans the
+  computed `id` as unknown. That made everything referencing it plan an update too, for example
+  every article of an updated knowledge base.
+- `acxd_workspace`: the documentation now says names are unique per Amazon Connect instance. A
+  second workspace with a name already in use fails with `409`.
+
+### Changed
+
+- `acxd_data_request`: the documentation now notes that the service checks a webhook URL's host when
+  the data request is written, and that an unresolvable host fails with `500` "Unable to validate
+  URL target; request blocked."
+
 ## [1.2.6] - 2026-12-18
 
 ### Fixed
