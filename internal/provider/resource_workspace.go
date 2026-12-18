@@ -262,7 +262,19 @@ func (r *workspaceResource) Read(ctx context.Context, req resource.ReadRequest, 
 		return
 	}
 	c := scopedClient(r.c, m.WorkspaceID)
-	res, err := c.Do(ctx, "GET", "/sdk/workspaces/"+m.ID.ValueString(), nil)
+	// SCOPED TO ITSELF WHEN NOTHING ELSE NAMES A WORKSPACE. A configuration that creates its own
+	// workspace cannot set the provider's workspace_id (Terraform forbids provider configuration that
+	// depends on a managed resource), so this Read used to go out with no x-workspace-id at all. An
+	// administrator token reads a workspace either way (verified live: 200 with and without the
+	// header), but a workspace-scoped token, the kind a merge-request plan refreshes with, needs it.
+	// Read only: creating, renaming and deleting a workspace are administrator operations, which
+	// already work without the header. resolveWorkspaceID below still uses c, so state keeps
+	// recording only the workspace the configuration or provider named.
+	rc := c
+	if rc != nil && rc.WorkspaceID() == "" && !m.ID.IsNull() && !m.ID.IsUnknown() && m.ID.ValueString() != "" {
+		rc = rc.ForWorkspace(m.ID.ValueString())
+	}
+	res, err := rc.Do(ctx, "GET", "/sdk/workspaces/"+m.ID.ValueString(), nil)
 	if err != nil {
 		if res != nil && res.Status == 404 {
 			resp.State.RemoveResource(ctx)
