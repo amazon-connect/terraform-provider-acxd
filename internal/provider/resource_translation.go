@@ -76,6 +76,12 @@ func (r *translationResource) Schema(_ context.Context, _ resource.SchemaRequest
 			"in the build's `content_hash`. A translation is lost when its resource is **replaced**, so add " +
 			"`lifecycle { replace_triggered_by = [<that resource>] }`. Enable the language on the workspace first " +
 			"(`acxd_workspace_languages`); the service accepts a translation without it, and this resource warns.\n\n" +
+			"**Which language a conversation uses** is the Amazon Connect contact's language, set in the contact flow " +
+			"before the agentic CX designer block (the **Set voice** block's language, `UpdateContactData` " +
+			"`LanguageCode` in flow JSON). With no translation for that language, the conversation uses the resource's " +
+			"main-language text. The application's `settings.language_codes` and the deployment's `language_codes` " +
+			"must include the language; the workspace's languages do not change what a deployed application serves " +
+			"(verified end to end through Amazon Connect, December 2026).\n\n" +
 			"~> **Slot types:** as of December 2026 the service rejects every slot type translation written through the " +
 			"SDK with `500 Failed to update translations.`, even with the language enabled. Translate slot types in the " +
 			"console for now. Flows, Live Sync scripts and knowledge bases are not affected.",

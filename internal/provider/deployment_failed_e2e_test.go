@@ -4,6 +4,7 @@
 package provider
 
 import (
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"regexp"
@@ -251,5 +252,63 @@ resource "acxd_live_sync_script_deployment" "t" {
 				Steps:                    []resource.TestStep{step},
 			})
 		})
+	}
+}
+
+// A DEPLOYMENT THAT ASKS FOR A LANGUAGE ITS BUILD LACKS IS REFUSED BEFORE IT IS SENT. Live (end-to-end
+// translation test, 2026-12-18) the service accepts it and fails it with no reason. Create and update
+// are both checked, and nothing is POSTed or PATCHed when the check fails.
+func TestDeploymentRefusesLanguagesItsBuildLacks(t *testing.T) {
+	requireTerraformBinary(t)
+	var mu sync.Mutex
+	var writes []string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		defer mu.Unlock()
+		switch {
+		case r.Method == http.MethodGet && r.URL.Path == "/sdk/applications/app1/builds/build-en":
+			writeJSON(w, http.StatusOK, map[string]any{"buildId": "build-en", "status": "BUILT",
+				"languageSettings": []any{map[string]any{"languageCode": "en-US", "useLex3pAsr": false}}})
+		case r.Method == http.MethodGet && r.URL.Path == "/sdk/applications/app1/builds/build-en-es":
+			writeJSON(w, http.StatusOK, map[string]any{"buildId": "build-en-es", "status": "BUILT",
+				"languageSettings": []any{map[string]any{"languageCode": "en-US"}, map[string]any{"languageCode": "es-US"}}})
+		case r.Method == http.MethodPost && r.URL.Path == "/sdk/applications/app1/deployments":
+			writes = append(writes, "POST")
+			writeJSON(w, http.StatusCreated, map[string]any{"deploymentId": "dep1"})
+		case r.Method == http.MethodPatch && r.URL.Path == "/sdk/applications/app1/deployments/dep1":
+			writes = append(writes, "PATCH")
+			writeJSON(w, http.StatusOK, map[string]any{})
+		case r.Method == http.MethodGet && r.URL.Path == "/sdk/applications/app1/deployments/dep1":
+			writeJSON(w, http.StatusOK, map[string]any{"deploymentId": "dep1", "deploymentStatus": "deployed",
+				"buildId": "build-en-es", "environment": "production", "languageCodes": []any{"en-US", "es-US"}})
+		case r.Method == http.MethodDelete:
+			w.WriteHeader(http.StatusNoContent)
+		default:
+			http.Error(w, `{"message":"Missing Authentication Token"}`, http.StatusForbidden)
+		}
+	}))
+	defer srv.Close()
+	cfg := func(build string) string {
+		return woProviderBlock(srv.URL) + fmt.Sprintf(`
+resource "acxd_application_deployment" "t" {
+  application_id = "app1"
+  build_id       = %q
+  environment    = "production"
+  language_codes = ["en-US", "es-US"]
+}`, build)
+	}
+	resource.UnitTest(t, resource.TestCase{
+		ProtoV6ProviderFactories: testAccProtoV6ProviderFactories,
+		Steps: []resource.TestStep{
+			{Config: cfg("build-en"), ExpectError: regexp.MustCompile(`build build-en was built with only en-US`)},
+			{Config: cfg("build-en-es"), Check: resource.TestCheckResourceAttr("acxd_application_deployment.t", "status", "deployed")},
+			{Config: cfg("build-en"), ExpectError: regexp.MustCompile(`asks for es-US`)},
+			{Config: cfg("build-en-es")},
+		},
+	})
+	mu.Lock()
+	defer mu.Unlock()
+	if strings.Join(writes, ",") != "POST" {
+		t.Errorf("only the matching create may reach the service; writes sent: %v", writes)
 	}
 }

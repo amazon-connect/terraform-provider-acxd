@@ -3,6 +3,10 @@
 
 # A Spanish translation of a flow's greeting. The order matters, as in the console: enable the
 # language on the workspace, translate, then build, because translations ship in the build.
+#
+# A conversation is in Spanish when the Amazon Connect contact's language is es-US: set it in the
+# contact flow (the Set voice block's language) before the agentic CX designer block. Without a
+# translation for that language, the flow's main-language text is used.
 
 resource "acxd_workspace_languages" "this" {
   language_codes = ["en-US", "es-US"]

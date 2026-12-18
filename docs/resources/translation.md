@@ -5,6 +5,7 @@ subcategory: ""
 description: |-
   The translated content of one resource in one language: a flow's messages, a slot type's values and synonyms, a Live Sync script's steps, or a Q&A knowledge base's articles. This resource owns the whole translation for that resource and language, because the service replaces it on every write.
   Translations reach customers only through a new application build, so include translations_json in the build's content_hash. A translation is lost when its resource is replaced, so add lifecycle { replace_triggered_by = [<that resource>] }. Enable the language on the workspace first (acxd_workspace_languages); the service accepts a translation without it, and this resource warns.
+  Which language a conversation uses is the Amazon Connect contact's language, set in the contact flow before the agentic CX designer block (the Set voice block's language, UpdateContactData LanguageCode in flow JSON). With no translation for that language, the conversation uses the resource's main-language text. The application's settings.language_codes and the deployment's language_codes must include the language; the workspace's languages do not change what a deployed application serves (verified end to end through Amazon Connect, December 2026).
   ~> Slot types: as of December 2026 the service rejects every slot type translation written through the SDK with 500 Failed to update translations., even with the language enabled. Translate slot types in the console for now. Flows, Live Sync scripts and knowledge bases are not affected.
 ---
 
@@ -13,6 +14,8 @@ description: |-
 The translated content of one resource in one language: a flow's messages, a slot type's values and synonyms, a Live Sync script's steps, or a Q&A knowledge base's articles. This resource owns the whole translation for that resource and language, because the service replaces it on every write.
 
 Translations reach customers only through a new **application build**, so include `translations_json` in the build's `content_hash`. A translation is lost when its resource is **replaced**, so add `lifecycle { replace_triggered_by = [<that resource>] }`. Enable the language on the workspace first (`acxd_workspace_languages`); the service accepts a translation without it, and this resource warns.
+
+**Which language a conversation uses** is the Amazon Connect contact's language, set in the contact flow before the agentic CX designer block (the **Set voice** block's language, `UpdateContactData` `LanguageCode` in flow JSON). With no translation for that language, the conversation uses the resource's main-language text. The application's `settings.language_codes` and the deployment's `language_codes` must include the language; the workspace's languages do not change what a deployed application serves (verified end to end through Amazon Connect, December 2026).
 
 ~> **Slot types:** as of December 2026 the service rejects every slot type translation written through the SDK with `500 Failed to update translations.`, even with the language enabled. Translate slot types in the console for now. Flows, Live Sync scripts and knowledge bases are not affected.
 
@@ -24,6 +27,10 @@ Translations reach customers only through a new **application build**, so includ
 
 # A Spanish translation of a flow's greeting. The order matters, as in the console: enable the
 # language on the workspace, translate, then build, because translations ship in the build.
+#
+# A conversation is in Spanish when the Amazon Connect contact's language is es-US: set it in the
+# contact flow (the Set voice block's language) before the agentic CX designer block. Without a
+# translation for that language, the flow's main-language text is used.
 
 resource "acxd_workspace_languages" "this" {
   language_codes = ["en-US", "es-US"]

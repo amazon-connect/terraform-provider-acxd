@@ -294,6 +294,52 @@ func (m *deploymentModel) deployBody() map[string]any {
 	}
 }
 
+// buildLanguageMismatch reports a deployment language its build was not built with, before the
+// deployment is sent. The service accepts such a deployment and then fails it with no reason on the
+// record (found by the end-to-end translation test, 2026-12-18: dropping es-US from the application's
+// languages, rebuilding and redeploying with language_codes [en-US, es-US] failed while the old
+// deployment kept serving). The build's GET carries `languageSettings`, filled even when the build
+// config sets no languages, so that is what to compare with. Best-effort: if the build cannot be read
+// or names no languages, nothing is checked and the deployment proceeds as before.
+func buildLanguageMismatch(ctx context.Context, c *client.Client, appID, buildID string, wanted []any) string {
+	if buildID == "" {
+		return ""
+	}
+	res, err := c.Do(ctx, "GET", "/sdk/applications/"+appID+"/builds/"+buildID, nil)
+	if err != nil || res == nil {
+		return ""
+	}
+	settings, _ := res.Body["languageSettings"].([]any)
+	have := map[string]bool{}
+	var haveList []string
+	for _, s := range settings {
+		if o, ok := s.(map[string]any); ok {
+			if code, ok := o["languageCode"].(string); ok && code != "" && !have[code] {
+				have[code] = true
+				haveList = append(haveList, code)
+			}
+		}
+	}
+	if len(have) == 0 {
+		return ""
+	}
+	var missing []string
+	for _, w := range wanted {
+		if s, ok := w.(string); ok && !have[s] {
+			missing = append(missing, s)
+		}
+	}
+	if len(missing) == 0 {
+		return ""
+	}
+	sort.Strings(haveList)
+	return fmt.Sprintf("language_codes asks for %s, but build %s was built with only %s. The service accepts such a "+
+		"deployment and then fails it with no reason on the record. Add the language to the application's "+
+		"settings.language_codes (or the build's language_codes) and rebuild, or remove it from this deployment's "+
+		"language_codes. A deployment without language_codes deploys en-US.",
+		strings.Join(missing, ", "), buildID, strings.Join(haveList, ", "))
+}
+
 func (r *deploymentResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {
 	var m deploymentModel
 	resp.Diagnostics.Append(req.Plan.Get(ctx, &m)...)
@@ -302,6 +348,10 @@ func (r *deploymentResource) Create(ctx context.Context, req resource.CreateRequ
 	}
 	c := scopedClient(r.c, m.WorkspaceID)
 	appID := m.ApplicationID.ValueString()
+	if msg := buildLanguageMismatch(ctx, c, appID, m.BuildID.ValueString(), m.langs()); msg != "" {
+		resp.Diagnostics.AddAttributeError(path.Root("language_codes"), "Deployment languages not in the build", msg)
+		return
+	}
 	res, err := c.Do(ctx, "POST", "/sdk/applications/"+appID+"/deployments", m.deployBody())
 	if err != nil {
 		resp.Diagnostics.AddError("Create deployment failed",
@@ -375,6 +425,10 @@ func (r *deploymentResource) Update(ctx context.Context, req resource.UpdateRequ
 	}
 	appID := m.ApplicationID.ValueString()
 	depID := state.ID.ValueString()
+	if msg := buildLanguageMismatch(ctx, c, appID, m.BuildID.ValueString(), m.langs()); msg != "" {
+		resp.Diagnostics.AddAttributeError(path.Root("language_codes"), "Deployment languages not in the build", msg)
+		return
+	}
 	// PATCH-in-place: re-point the existing deployment record to the new build,
 	// preserving the alias binding ( / a finding).
 	if _, err := c.Do(ctx, "PATCH", "/sdk/applications/"+appID+"/deployments/"+depID, m.deployBody()); err != nil {
