@@ -11,6 +11,34 @@ Renaming or retyping an attribute breaks existing state and is a major-version c
 
 ## [Unreleased]
 
+## [1.4.1] - 2026-12-18
+
+### Changed
+
+- `acxd_flow`: warns at plan time about a `user_input`, `user_choice` or `intent_capture` node with
+  an edge that has no conditions. The conversation follows such an edge as soon as it reaches the
+  node, so the node never waits for the customer (verified through Amazon Connect). The warning shows
+  a catch-all condition to use instead, and the `acxd_flow` documentation explains how to make a node
+  wait when it is reached partway through a turn.
+- `acxd_flow`: the warning about a `basic` node whose next step has no node now also covers a `basic`
+  node with no `childNodes` at all. The runtime treats both the same way: the conversation falls into
+  the application's fallback reply. A flow used as an MCP tool is the exception, and the warning
+  says so.
+
+### Fixed
+
+- `examples/full`: the main menu now waits for the customer.
+  - Its question had an edge with no conditions, so in a live chat it routed an empty reply instead
+    of waiting. It now waits for a new reply whether it is reached on a fresh turn or partway through
+    one, after authentication or on the way back from another flow, using a new context variable,
+    `tfpExampleLastUtterance`.
+  - The menu now routes with Claude Haiku 5.5 instead of Amazon Nova 2 Lite, which sent 3 of 5 test
+    requests to the wrong flow.
+  - The escalation and goodbye flows now end on an `end` node instead of falling into the fallback
+    reply.
+  - Verified through Amazon Connect with the same menu and stand-in flows: three requests in one
+    conversation, each routed correctly and followed by the menu waiting again.
+
 ## [1.4.0] - 2026-12-18
 
 ### Added

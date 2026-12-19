@@ -217,13 +217,22 @@ func validateFlowGraph(nodesJSON string, declaredSlotTypes map[string]bool, untr
 	// while the same flow ending on an `end` node greeted the customer. The provider's own examples used
 	// to end that way. Other node types were not tested, so they are not flagged, and it stays a warning
 	// because the service accepts the graph.
+	//
+	// A basic node with NO childNodes at all is the same dead end: the runtime treats any basic node it
+	// cannot leave as a misconfiguration and reroutes to the fallback flow. The one exception is a flow
+	// invoked as an MCP tool, where a basic leaf is the flow's return value, which the detail says.
 	var openEnded []string
 	for _, id := range sortedKeys(nodes) {
 		n := nodes[id]
 		if t, _ := n["type"].(string); t != "basic" {
 			continue
 		}
-		for _, child := range asList(n["childNodes"]) {
+		children := asList(n["childNodes"])
+		if len(children) == 0 {
+			openEnded = append(openEnded, id)
+			continue
+		}
+		for _, child := range children {
 			if c, ok := child.(map[string]any); ok {
 				if target, _ := c["nodeId"].(string); target == "" {
 					openEnded = append(openEnded, id)
@@ -235,12 +244,57 @@ func validateFlowGraph(nodesJSON string, declaredSlotTypes map[string]bool, untr
 	if len(openEnded) > 0 {
 		out = append(out, flowFinding{
 			summary: "Basic node's next step has no node",
-			detail: "These `basic` nodes have a `childNodes` entry with no `nodeId`:\n\n  " + strings.Join(openEnded, "\n  ") +
+			detail: "These `basic` nodes have no edge to a node, either no `childNodes` or a `childNodes` entry with no `nodeId`:\n\n  " +
+				strings.Join(openEnded, "\n  ") +
 				"\n\nThe service accepts this and the application builds and deploys, but at runtime the conversation " +
 				"falls back to the application's \"technical difficulties\" reply instead of continuing (verified " +
 				"through Amazon Connect). End the flow on an `end` node instead:\n\n" +
 				"  childNodes = [{ nodeId = \"<end node id>\", conditions = [] }]\n" +
-				"  \"<end node id>\" = { nodeId = \"<end node id>\", type = \"end\", childNodes = [] }",
+				"  \"<end node id>\" = { nodeId = \"<end node id>\", type = \"end\", childNodes = [] }\n\n" +
+				"The exception is a flow used as an MCP tool, where a `basic` node with no `childNodes` returns its " +
+				"messages to the calling agent.",
+		})
+	}
+
+	// --- a waiting node must not have an edge that always matches ----------
+	//
+	// A WARNING. The runtime evaluates a node's edges as soon as it reaches the node and follows the
+	// first that matches, and an edge with no conditions always matches. A `user_input`, `user_choice`
+	// or `intent_capture` node waits for the customer only when none of its edges match, so one with an
+	// unconditional edge passes straight through without waiting. Verified through Amazon Connect
+	// (2026-12-18): `user_input -> end` and `user_input -> split` never waited, and the same nodes waited
+	// once every edge had a condition. An edge with no `nodeId` is not flagged: it leads nowhere, so the
+	// node still waits.
+	var neverWaits []string
+	for _, id := range sortedKeys(nodes) {
+		n := nodes[id]
+		t, _ := n["type"].(string)
+		if t != "user_input" && t != "user_choice" && t != "intent_capture" {
+			continue
+		}
+		for _, child := range asList(n["childNodes"]) {
+			c, ok := child.(map[string]any)
+			if !ok || c["generativeCondition"] != nil || len(asList(c["conditions"])) > 0 {
+				continue
+			}
+			if target, _ := c["nodeId"].(string); target != "" {
+				neverWaits = append(neverWaits, fmt.Sprintf("%s (%s)", id, t))
+				break
+			}
+		}
+	}
+	if len(neverWaits) > 0 {
+		out = append(out, flowFinding{
+			summary: "Waiting node has an edge with no conditions",
+			detail: "These nodes should wait for the customer, but have an edge with no conditions:\n\n  " +
+				strings.Join(neverWaits, "\n  ") +
+				"\n\nAn edge with no conditions always matches, and the conversation follows it as soon as it reaches " +
+				"the node, so the node never waits for a reply (verified through Amazon Connect). Give every edge a " +
+				"condition: for example a `generativeCondition` that reads the reply, `{System.utterance:NLX.System}`, " +
+				"with a catch-all that requires one:\n\n" +
+				"  conditions = [{ left = { type = \"system\", name = \"System.utterance\" }, operator = \"exists\" }]\n\n" +
+				"If the node can be reached partway through a turn that already has a reply, after a redirect for " +
+				"example, the `acxd_flow` documentation shows how to make it wait there too.",
 		})
 	}
 

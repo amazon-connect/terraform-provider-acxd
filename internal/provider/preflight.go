@@ -119,7 +119,7 @@ func preflightApplication(in preflightInputs) []flowFinding {
 					detail: fmt.Sprintf("Flow %q reads `{%s:NLX.Context}`, and no context variable named %q "+
 						"exists in this workspace.\n\nThe build will still succeed — the service does not check "+
 						"this — and the console's Publish action will then reject the application. Add:\n\n"+
-						"  resource \"acxd_context_variable\" \"%s\" {\n    name        = %q\n"+
+						"  resource \"acxd_context_variable\" %q {\n    name        = %q\n"+
 						"    schema_json = jsonencode({ type = \"string\" })\n  }",
 						flowID, name, name, name, name),
 				})
