@@ -275,6 +275,42 @@ func degradedReadWarning(diags *diag.Diagnostics, what string, getErr error, lr 
 // -refresh-only` drift check over a workspace-settings module (application +
 // context_attribute + secret + analytics_tag): N warnings, then "No changes", with the
 // refresh having silently no-opped.
+// teamLevelDenial reports whether a 401 reading an account-level object (a role) is the service
+// refusing a VALID token that lacks account rights, rather than a bad credential.
+//
+// Roles live at the account, not in a workspace, and the service answers a token that holds only a
+// workspace role with a bare `401 Unauthorized` when it reads one (measured 2026-12-18 with a
+// least-privilege plan token: every workspace object refreshed, the role alone answered 401). That
+// 401 is byte-identical to a revoked token, so it cannot be judged on its own. One probe settles it:
+// `GET /sdk/team`, with the same client and headers, answers a valid non-administrator caller with
+// the administrator-only 403 (see requiresAdministrator) and an administrator with 200, while a bad
+// token, region or workspace gets the same 401 again. Only the first two make this a denial of the
+// object rather than of the credential.
+func teamLevelDenial(ctx context.Context, c *client.Client, res *client.Response) bool {
+	if res == nil || res.Status != http.StatusUnauthorized {
+		return false
+	}
+	probe, err := c.Do(ctx, "GET", "/sdk/team", nil)
+	if err == nil {
+		return true
+	}
+	return requiresAdministrator(probe)
+}
+
+// teamLevelDenialWarning is the diagnostic for a read teamLevelDenial classified: state is kept,
+// because the read is no evidence either way, and the reader is told what the token cannot see.
+func teamLevelDenialWarning(diags *diag.Diagnostics, what string, err error) {
+	detail := "The service answered `401` reading this " + what + ", but `GET /sdk/team` shows the token, " +
+		"region and workspace are valid. Roles are account-level, and the service refuses them to a token " +
+		"that holds only a workspace role, such as a least-privilege plan token.\n\n" +
+		"State is left as-is, so this plan cannot detect drift on it. Run a plan with an administrator token " +
+		"to check it."
+	if err != nil {
+		detail += "\n\nResponse: " + err.Error()
+	}
+	diags.AddWarning("Could not read "+what+" with this token", detail)
+}
+
 func authDenialError(diags *diag.Diagnostics, what string, err error) {
 	detail := "The service refused the request as unauthenticated or unauthorized, so this read is " +
 		"no evidence about the resource and is not reported as drift.\n\n" +

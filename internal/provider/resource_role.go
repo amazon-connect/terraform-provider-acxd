@@ -363,6 +363,12 @@ func (r *roleResource) Read(ctx context.Context, req resource.ReadRequest, resp 
 			return
 		}
 		if isAuthDenial(res, err) {
+			// A valid token without account rights gets 401 here too, and a plan token is exactly that.
+			// Failing would fail every plan of a configuration that manages its own plan role.
+			if teamLevelDenial(ctx, c, res) {
+				teamLevelDenialWarning(&resp.Diagnostics, "role "+m.ID.ValueString(), err)
+				return
+			}
 			authDenialError(&resp.Diagnostics, "role "+m.ID.ValueString(), err)
 			return
 		}

@@ -11,6 +11,16 @@ Renaming or retyping an attribute breaks existing state and is a major-version c
 
 ## [Unreleased]
 
+## [1.4.2] - 2026-12-19
+
+### Fixed
+
+- `acxd_role`: refreshing a role with a token that holds only a workspace role, such as a
+  least-privilege plan token, no longer fails the plan. The service answers such a token with
+  `401 Unauthorized` when it reads a role, the same reply it gives a bad token. On a 401 the provider
+  now checks the token with one `GET /sdk/team`. If that shows the token is valid, the read becomes a
+  warning and state is kept; if the token is rejected there too, the read is still an error.
+
 ## [1.4.1] - 2026-12-18
 
 ### Changed
