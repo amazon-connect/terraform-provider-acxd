@@ -11,6 +11,29 @@ Renaming or retyping an attribute breaks existing state and is a major-version c
 
 ## [Unreleased]
 
+## [1.4.3] - 2026-12-19
+
+### Changed
+
+- `acxd_role` and `acxd_programmatic_user`: changing `workspace_id` now updates in place instead of
+  replacing the resource. Both belong to the account, not to a workspace, so the attribute only
+  chooses the `x-workspace-id` header their requests carry. Adding it no longer swaps the role or the
+  user.
+- `acxd_role`: a read refused because the token is not an account administrator, the service's `403`
+  "This operation requires administrator access", now gets its own warning that says so and that drift
+  on the role cannot be checked. State is kept, as before.
+
+### Fixed
+
+- `acxd_role`: 1.4.2 described the wrong cause, and its fix never applied.
+  - A token scoped to one workspace is refused with `401` on a role read only when the request carries
+    no `x-workspace-id`. That happens when neither the role nor the provider block sets
+    `workspace_id`.
+  - With the header, the service answers `403`, which was already a warning.
+  - 1.4.2's `GET /sdk/team` check is removed, because it ran without the header too.
+  - The `401` error, for `acxd_role` and `acxd_programmatic_user`, now says when the request carried no
+    `x-workspace-id` and to set `workspace_id`. The `acxd_role` documentation says the same.
+
 ## [1.4.2] - 2026-12-19
 
 ### Fixed

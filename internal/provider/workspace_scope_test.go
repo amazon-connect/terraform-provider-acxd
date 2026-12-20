@@ -78,13 +78,22 @@ func TestEveryResourceHasWorkspaceID(t *testing.T) {
 		// RequiresReplace there would mean re-pointing your authorizer destroys a tenancy and
 		// everything inside it. It was written that way once; this comment exists so it is not
 		// written that way again.
-		if !hasReplace && md.TypeName != "acxd_workspace" {
+		//
+		// acxd_role and acxd_programmatic_user are exempt for the same reason: they belong to the
+		// account, not to a workspace, so `workspace_id` only picks the `x-workspace-id` header their
+		// requests carry. A token scoped to one workspace needs that header, and replacing a role or a
+		// user to add it would swap the access-control objects themselves.
+		headerOnly := map[string]string{
+			"acxd_workspace":         "it names the workspace that AUTHORIZES this one, not the one containing it. Replacing on a change would destroy the workspace and every object inside it because someone re-pointed a credential.",
+			"acxd_role":              "a role belongs to the account, and the attribute only picks the request header. Replacing on a change would swap the role, and every grant made through it, to add a header.",
+			"acxd_programmatic_user": "a programmatic user belongs to the account, and the attribute only picks the request header. Replacing on a change would swap the user and its tokens to add a header.",
+		}
+		why, exempt := headerOnly[md.TypeName]
+		if !hasReplace && !exempt {
 			noReplace = append(noReplace, md.TypeName)
 		}
-		if hasReplace && md.TypeName == "acxd_workspace" {
-			t.Errorf("acxd_workspace.workspace_id must NOT force replacement: it names the workspace " +
-				"that AUTHORIZES this one, not the one containing it. Replacing on a change would " +
-				"destroy the workspace and every object inside it because someone re-pointed a credential.")
+		if hasReplace && exempt {
+			t.Errorf("%s.workspace_id must NOT force replacement: %s", md.TypeName, why)
 		}
 		if !hasKeep {
 			// Without it, an omitted workspace_id replans as "known after apply" forever, and every

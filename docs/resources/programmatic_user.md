@@ -88,9 +88,9 @@ resource "acxd_programmatic_user" "break_glass" {
 ### Optional
 
 - `account_role` (String) Account-level role: `administrator` — **full access to every workspace plus the account administration operations (users, roles, programmatic users, API tokens and workspaces)**. The only accepted value, and the blunt option: prefer `workspace_roles` unless the identity genuinely needs account-wide reach. Mutually exclusive with `workspace_roles`.
-- `workspace_id` (String) Workspace this resource lives in, sent as `x-workspace-id`. Defaults to the provider's `workspace_id`; set it here to place this resource in a different workspace, which is how one configuration can span several — including a workspace created by `acxd_workspace` **in the same apply**.
+- `workspace_id` (String) Workspace whose id this programmatic user's requests carry as `x-workspace-id`. Defaults to the provider's `workspace_id`. A programmatic user belongs to the account, not to a workspace, so this does not place it anywhere, and changing it updates state in place with no API call.
 
-**Changing this forces replacement.** The API has no move-between-workspaces operation, and a workspace is the tenancy boundary, so a different workspace means a different object. Terraform destroys and recreates rather than updating in place.
+Set it when plans run with a token scoped to one workspace, such as a least-privilege plan token. Such a token is refused with `401` on any request that carries no `x-workspace-id`, and with neither this nor the provider's `workspace_id` set, none is sent.
 - `workspace_roles` (Attributes List) Per-workspace role assignments — the least-privilege alternative to `account_role`. Mutually exclusive with it. (see [below for nested schema](#nestedatt--workspace_roles))
 
 ### Read-Only

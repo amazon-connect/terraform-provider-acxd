@@ -6,6 +6,7 @@ package provider
 import (
 	"context"
 	"fmt"
+	"reflect"
 
 	"github.com/amazon-connect/terraform-provider-acxd/internal/client"
 	"github.com/hashicorp/terraform-plugin-framework/diag"
@@ -103,7 +104,7 @@ func (r *programmaticUserResource) Schema(_ context.Context, _ resource.SchemaRe
 			"persist a live long-lived credential into state. Mint tokens out of band.\n\n" +
 			"Set **exactly one** of `account_role` or `workspace_roles` — the underlying field is a union.",
 		Attributes: map[string]schema.Attribute{
-			"workspace_id": workspaceIDAttribute(),
+			"workspace_id": teamLevelWorkspaceIDAttribute("programmatic user"),
 			"id": schema.StringAttribute{
 				Computed:            true,
 				MarkdownDescription: "Server-assigned identity id, returned as `userId`.",
@@ -400,7 +401,7 @@ func (r *programmaticUserResource) Read(ctx context.Context, req resource.ReadRe
 			return
 		}
 		if isAuthDenial(res, err) {
-			authDenialError(&resp.Diagnostics, "programmatic_user "+m.ID.ValueString(), err)
+			authDenialErrorFor(&resp.Diagnostics, c, "programmatic_user "+m.ID.ValueString(), err)
 			return
 		}
 		// Never infer deletion from a failed read. For an identity the consequence is sharper than
@@ -430,6 +431,14 @@ func (r *programmaticUserResource) Update(ctx context.Context, req resource.Upda
 	}
 	c := scopedClient(r.c, m.WorkspaceID)
 	m.ID = prior.ID
+	// A change to workspace_id alone selects a different request header and changes nothing on the
+	// user, so it is recorded without a PATCH.
+	if reflect.DeepEqual(m.body(), prior.body()) {
+		m.settleComputed()
+		m.WorkspaceID = resolveWorkspaceID(c, m.WorkspaceID)
+		resp.Diagnostics.Append(resp.State.Set(ctx, &m)...)
+		return
+	}
 	res, err := c.Do(ctx, "PATCH", "/sdk/programmatic-users/"+m.ID.ValueString(), m.body())
 	if err != nil {
 		resp.Diagnostics.AddError("Update programmatic_user failed", err.Error())
