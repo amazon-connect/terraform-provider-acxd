@@ -4,14 +4,17 @@ page_title: "acxd_role Resource - acxd"
 subcategory: ""
 description: |-
   An ACXD role: a named set of permissions.
-  Roles are team-level, not workspace-level. /sdk/roles is not nested under a workspace, and the same roles are visible from every workspace on the instance. workspace_id is accepted because every request carries the header, but it does not scope the role.
+  Roles are team-level, not workspace-level. /sdk/roles is not nested under a workspace, and the same roles are visible from every workspace on the instance. workspace_id does not scope the role; it only sets the x-workspace-id header its requests carry, and changing it updates in place.
+  Set workspace_id when plans run with a token scoped to one workspace, such as a least-privilege plan token, and the provider block sets none. With neither set, a role read carries no x-workspace-id, and such a token is refused with 401.
 ---
 
 # acxd_role (Resource)
 
 An ACXD role: a named set of permissions.
 
-**Roles are team-level, not workspace-level.** `/sdk/roles` is not nested under a workspace, and the same roles are visible from every workspace on the instance. `workspace_id` is accepted because every request carries the header, but it does not scope the role.
+**Roles are team-level, not workspace-level.** `/sdk/roles` is not nested under a workspace, and the same roles are visible from every workspace on the instance. `workspace_id` does not scope the role; it only sets the `x-workspace-id` header its requests carry, and changing it updates in place.
+
+**Set `workspace_id` when plans run with a token scoped to one workspace,** such as a least-privilege plan token, and the provider block sets none. With neither set, a role read carries no `x-workspace-id`, and such a token is refused with `401`.
 
 ## Example Usage
 
@@ -70,9 +73,9 @@ resource "acxd_role" "placeholder" {
 - `description` (String) Human description, max 200 characters.
 - `permissions` (Attributes List) Permission grants. Omit for a role with none — the built-in `ReadOnlyAnalyst` legitimately returns an empty list, so empty is a real state rather than a read failure. (see [below for nested schema](#nestedatt--permissions))
 - `type` (String) Product surface the role applies to: `studio`, `voicecompass` or `voiceinsights`. Every role on the account we tested is `studio`.
-- `workspace_id` (String) Workspace this resource lives in, sent as `x-workspace-id`. Defaults to the provider's `workspace_id`; set it here to place this resource in a different workspace, which is how one configuration can span several — including a workspace created by `acxd_workspace` **in the same apply**.
+- `workspace_id` (String) Workspace whose id this role's requests carry as `x-workspace-id`. Defaults to the provider's `workspace_id`. A role belongs to the account, not to a workspace, so this does not place it anywhere, and changing it updates state in place with no API call.
 
-**Changing this forces replacement.** The API has no move-between-workspaces operation, and a workspace is the tenancy boundary, so a different workspace means a different object. Terraform destroys and recreates rather than updating in place.
+Set it when plans run with a token scoped to one workspace, such as a least-privilege plan token. Such a token is refused with `401` on any request that carries no `x-workspace-id`, and with neither this nor the provider's `workspace_id` set, none is sent.
 
 ### Read-Only
 

@@ -65,6 +65,31 @@ func workspaceIDAttribute() schema.StringAttribute {
 	}
 }
 
+// teamLevelWorkspaceIDAttribute is `workspace_id` for the resources that live at the account rather than
+// in a workspace: acxd_role and acxd_programmatic_user. For them the attribute does not place the
+// object anywhere; it only chooses the `x-workspace-id` header their requests carry. So changing it is
+// not a replacement, and Update records it without an API call.
+//
+// It still matters. A token scoped to one workspace, such as a least-privilege plan token, is refused
+// with `401` on any request that carries no `x-workspace-id` (reported by the accelerator's CI plan,
+// 2026-12-19), and with neither this nor the provider's `workspace_id` set, none is sent. Forcing a
+// replacement just to add the header made the fix a role or user swap.
+func teamLevelWorkspaceIDAttribute(what string) schema.StringAttribute {
+	return schema.StringAttribute{
+		Optional: true,
+		Computed: true,
+		MarkdownDescription: "Workspace whose id this " + what + "'s requests carry as `x-workspace-id`. Defaults to " +
+			"the provider's `workspace_id`. A " + what + " belongs to the account, not to a workspace, so this does " +
+			"not place it anywhere, and changing it updates state in place with no API call.\n\n" +
+			"Set it when plans run with a token scoped to one workspace, such as a least-privilege plan token. " +
+			"Such a token is refused with `401` on any request that carries no `x-workspace-id`, and with " +
+			"neither this nor the provider's `workspace_id` set, none is sent.",
+		PlanModifiers: []planmodifier.String{
+			stringplanmodifier.UseStateForUnknown(),
+		},
+	}
+}
+
 // workspaceIDDataSourceAttribute is the read-only counterpart. Optional, never Computed: a data
 // source has no state to inherit into, so an omitted value simply means "the provider's workspace".
 func workspaceIDDataSourceAttribute() dsschema.StringAttribute {

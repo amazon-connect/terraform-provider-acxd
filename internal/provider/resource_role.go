@@ -7,6 +7,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"reflect"
 	"regexp"
 
 	"github.com/amazon-connect/terraform-provider-acxd/internal/client"
@@ -83,10 +84,14 @@ func (r *roleResource) Schema(_ context.Context, _ resource.SchemaRequest, resp 
 	resp.Schema = schema.Schema{
 		MarkdownDescription: "An ACXD role: a named set of permissions.\n\n" +
 			"**Roles are team-level, not workspace-level.** `/sdk/roles` is not nested under a workspace, " +
-			"and the same roles are visible from every workspace on the instance. `workspace_id` is " +
-			"accepted because every request carries the header, but it does not scope the role.",
+			"and the same roles are visible from every workspace on the instance. `workspace_id` does not " +
+			"scope the role; it only sets the `x-workspace-id` header its requests carry, and changing it " +
+			"updates in place.\n\n" +
+			"**Set `workspace_id` when plans run with a token scoped to one workspace,** such as a " +
+			"least-privilege plan token, and the provider block sets none. With neither set, a role read " +
+			"carries no `x-workspace-id`, and such a token is refused with `401`.",
 		Attributes: map[string]schema.Attribute{
-			"workspace_id": workspaceIDAttribute(),
+			"workspace_id": teamLevelWorkspaceIDAttribute("role"),
 			"id": schema.StringAttribute{
 				Computed:            true,
 				MarkdownDescription: "Server-assigned role id, returned as `roleId`.",
@@ -363,13 +368,18 @@ func (r *roleResource) Read(ctx context.Context, req resource.ReadRequest, resp 
 			return
 		}
 		if isAuthDenial(res, err) {
-			// A valid token without account rights gets 401 here too, and a plan token is exactly that.
-			// Failing would fail every plan of a configuration that manages its own plan role.
-			if teamLevelDenial(ctx, c, res) {
-				teamLevelDenialWarning(&resp.Diagnostics, "role "+m.ID.ValueString(), err)
-				return
-			}
-			authDenialError(&resp.Diagnostics, "role "+m.ID.ValueString(), err)
+			authDenialErrorFor(&resp.Diagnostics, c, "role "+m.ID.ValueString(), err)
+			return
+		}
+		// A valid token that is not an account administrator, such as a least-privilege plan token, is
+		// refused with the administrator-only 403 (measured 2026-12-19 by the accelerator's CI plan, with
+		// x-workspace-id present). The read is no evidence either way, so state is kept, and the warning
+		// says why rather than quoting a bare error.
+		if requiresAdministrator(res) {
+			resp.Diagnostics.AddWarning("Could not read role "+m.ID.ValueString()+" with this token",
+				"Roles are account-level, and the service lets only an account administrator read one. "+
+					"State is left as-is, so this plan cannot detect drift on the role. Run a plan with an "+
+					"administrator token to check it.\n\nResponse: "+err.Error())
 			return
 		}
 		// Tri-state discipline: a failed check is not a deletion. Wrongly concluding a role is gone
@@ -409,6 +419,14 @@ func (r *roleResource) Update(ctx context.Context, req resource.UpdateRequest, r
 	// and omitting the field would leave every one of them in force while state reported none.
 	if m.Permissions == nil && prior.Permissions != nil {
 		body["permissions"] = []any{}
+	}
+	// A change to workspace_id alone selects a different request header and changes nothing on the
+	// role, so it is recorded without a PATCH.
+	if priorBody, perr := prior.body(); perr == nil && reflect.DeepEqual(body, priorBody) {
+		m.settleComputed()
+		m.WorkspaceID = resolveWorkspaceID(c, m.WorkspaceID)
+		resp.Diagnostics.Append(resp.State.Set(ctx, &m)...)
+		return
 	}
 	res, err := c.Do(ctx, "PATCH", "/sdk/roles/"+m.ID.ValueString(), body)
 	if err != nil {
