@@ -200,7 +200,7 @@ func webhookHeadersSchema(where string) schema.ListNestedAttribute {
 				},
 				// Write-only in a list-nested attribute is allowed (only set-based nesting and
 				// Computed parents rule it out), and neither `headers` nor its parents are either.
-				// GetDataRequest never returns header values, so going write-only loses no drift
+				// Read never refreshes header values into state, so going write-only loses no drift
 				// detection.
 				"value_wo": schema.StringAttribute{
 					Optional:  true,
@@ -891,6 +891,9 @@ func emptyJSONValue(v any) bool {
 // requests went GA on 2026-10-27, so that is now a likely path. Such webhooks import verbatim into
 // `webhook_json` instead, the front door that passes unmodeled keys through.
 func hydrateImportedWebhook(m *dataRequestModel, w map[string]any) {
+	// The service returns header values and an OAuth client secret on read; none of it may reach
+	// state through an import. See withoutWebhookSecrets.
+	w = withoutWebhookSecrets(w)
 	if webhookNeedsJSON(w) {
 		if b, err := json.Marshal(w); err == nil {
 			m.WebhookJSON = types.StringValue(string(b))
@@ -909,10 +912,11 @@ func hydrateImportedWebhook(m *dataRequestModel, w map[string]any) {
 //
 // Found by adding an import step to TestAccDataRequest_typedWebhookConverges.
 //
-// HEADER VALUES CANNOT BE RECOVERED, and that is the service's limitation rather than a gap here:
-// GetDataRequest does not echo `headers[].value` back, which is the round-trip audit's headline
-// finding. An imported data request therefore carries header keys and flags but no values, and a shared
-// secret has to be re-supplied by the config. The import test records that with an explicit
+// HEADER VALUES ARE NOT IMPORTED, deliberately. GetDataRequest used to return no header values; since
+// 2026-12 it returns them in plaintext, and a value read back must not reach state, so
+// withoutWebhookSecrets removes them before this runs (a `{name:NLX.Secret}` reference is kept). An
+// imported data request therefore carries header keys and flags but no values, and a shared secret has
+// to be re-supplied by the config. The import test records that with an explicit
 // ImportStateVerifyIgnore rather than pretending otherwise.
 func webhookFromAPI(b map[string]any) *webhookModel {
 	if b == nil {
@@ -968,7 +972,7 @@ func webhookHeadersFromAPI(v any) []webhookHeaderModel {
 		}
 		one := webhookHeaderModel{
 			Key:       dsString(hm, "key"),
-			Value:     dsString(hm, "value"), // usually absent: the API does not return header values
+			Value:     dsString(hm, "value"), // absent: withoutWebhookSecrets removed it before this runs
 			Dynamic:   types.BoolNull(),
 			Required:  types.BoolNull(),
 			Sensitive: types.BoolNull(),

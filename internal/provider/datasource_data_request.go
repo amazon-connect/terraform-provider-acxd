@@ -116,7 +116,15 @@ func (d *dataRequestDataSource) Read(ctx context.Context, req datasource.ReadReq
 	m.ID = types.StringValue(drID)
 	m.DataRequestID = types.StringValue(drID)
 	m.Type = dsString(res.Body, "type")
-	m.WebhookJSON = dsJSONString(res.Body, "webhook")
+	// The service returns header values and an OAuth client secret on read; a data source persists
+	// to state like a resource does, so they are removed first. See withoutWebhookSecrets.
+	webhook := map[string]any{}
+	if w, ok := res.Body["webhook"].(map[string]any); ok {
+		webhook["webhook"] = withoutWebhookSecrets(w)
+	} else {
+		webhook["webhook"] = res.Body["webhook"]
+	}
+	m.WebhookJSON = dsJSONString(webhook, "webhook")
 	m.RequestSchema = dsJSONString(res.Body, "requestSchema")
 	m.ResponseSchema = dsJSONString(res.Body, "responseSchema")
 	m.Description = dsString(res.Body, "description")

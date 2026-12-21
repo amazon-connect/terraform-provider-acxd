@@ -305,8 +305,8 @@ The [`terraform import` command](https://developer.hashicorp.com/terraform/cli/c
 # webhook carrying a field the typed block does not model, such as `provider`. Those import
 # verbatim into `webhook_json` so their configuration is never lost. The typed block does
 # model flow-module through `flow_module` and `flow_module_environments`, so after importing
-# one you can move its configuration there. The service does not return header values, so set
-# them again in your config (preferably as `value_wo`).
+# one you can move its configuration there. Import does not bring header values or a plaintext OAuth
+# client secret into state, so set them again in your config (preferably as `value_wo`).
 #
 # The imported `webhook_json` is the service's full webhook, including defaults you may not
 # have written, such as `sendContext = true`; declare them too, or expect a one-time in-place
