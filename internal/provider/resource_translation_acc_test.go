@@ -91,6 +91,23 @@ resource "acxd_translation" "kb_es" {
   lifecycle { replace_triggered_by = [acxd_knowledge_base.kb] }
 }
 
+# main_language_code is omitted, so the slot type is created with en-US: without a main language the
+# service fails every translation write for it.
+resource "acxd_slot_type" "s" {
+  slot_type_id = "zzprobeAccTrSlot"
+  values = [
+    { value = "Auto", value_id = "zzprobeAccTrAuto", synonyms = ["car"] },
+  ]
+}
+
+resource "acxd_translation" "slot_es" {
+  resource_type       = "slotType"
+  resource_identifier = acxd_slot_type.s.slot_type_id
+  language_code       = "es-US"
+  translations_json   = jsonencode([{ valueId = "zzprobeAccTrAuto", value = "Coche", synonyms = ["carro"] }])
+  lifecycle { replace_triggered_by = [acxd_slot_type.s] }
+}
+
 # The data source in the main language returns the flow's own text, and in es-US what the resource wrote.
 data "acxd_translation" "flow_source" {
   resource_type       = "flow"
@@ -107,8 +124,9 @@ data "acxd_translation" "flow_es_read" {
 `, flowText)
 }
 
-// NO SLOT TYPE TRANSLATION HERE, on purpose: as of 2026-12-18 the service answers every non-empty
-// slot type PUT with 500 (see resource_translation.go). Add one back when that is fixed.
+// The slot type translation works because acxd_slot_type now defaults main_language_code to en-US: the
+// service fails every translation write for a slot type stored without a main language (measured
+// 2026-12-18; fixed by setting one, measured 2026-12-20).
 
 // translationText reads one translation straight from the service, bypassing the provider, so a
 // passing step proves what the service holds rather than what the provider believes.
@@ -190,6 +208,8 @@ func TestAccTranslation(t *testing.T) {
 					expectTranslationContains("acxd_translation.flow_es", "Hola."),
 					expectTranslationContains("acxd_translation.journey_es", "Hola desde el guion."),
 					expectTranslationContains("acxd_translation.kb_es", "Abrimos de nueve a cinco."),
+					expectTranslationContains("acxd_translation.slot_es", "Coche"),
+					resource.TestCheckResourceAttr("acxd_slot_type.s", "main_language_code", "en-US"),
 					resource.TestCheckResourceAttrWith("data.acxd_translation.flow_source", "translations_json", containsAll("Hello there.", "5c3d4e5f-6a7b-4c8d-9e0f-1a2b3c4d5e6f")),
 					resource.TestCheckResourceAttrWith("data.acxd_translation.flow_es_read", "translations_json", containsAll("Hola.")),
 				),
