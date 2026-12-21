@@ -13,6 +13,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/boolplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 )
 
@@ -41,6 +42,10 @@ type slotTypeModelRes struct {
 	Description types.String     `tfsdk:"description"`
 	Sensitive   types.Bool       `tfsdk:"sensitive"`
 	Values      []slotValueModel `tfsdk:"values"`
+	// MainLanguageCode is the language the values are written in. The service fails every translation
+	// write for a slot type stored without one (500 "Failed to update translations.", measured
+	// 2026-12-18 and confirmed fixed by setting it, 2026-12-20), so it defaults to en-US on create.
+	MainLanguageCode types.String `tfsdk:"main_language_code"`
 }
 
 func (r *slotTypeResource) Metadata(_ context.Context, req resource.MetadataRequest, resp *resource.MetadataResponse) {
@@ -71,6 +76,18 @@ func (r *slotTypeResource) Schema(_ context.Context, _ resource.SchemaRequest, r
 				Computed:            true,
 				PlanModifiers:       []planmodifier.Bool{boolplanmodifier.UseNonNullStateForUnknown()},
 				MarkdownDescription: "Whether values captured into this slot are redacted in transcripts and logs. Omitted on create, it is `false`. On an existing slot type, omitting it keeps the current value, including one set in the console. A change to `workspace_id` replaces the slot type, and the plan refuses that while the slot type is sensitive and this attribute is omitted. A replacement Terraform forces by itself, through `-replace`, `replace_triggered_by` or a taint, creates the slot type from configuration alone, so set `true` explicitly wherever redaction matters, and `false` to turn it off. The server's value is adopted on read.",
+			},
+			"main_language_code": schema.StringAttribute{
+				Optional:      true,
+				Computed:      true,
+				Validators:    []validator.String{stringOneOf(sdkLanguageCodes...)},
+				PlanModifiers: []planmodifier.String{defaultOnCreate("en-US"), stringplanmodifier.UseStateForUnknown()},
+				MarkdownDescription: "The language `values` are written in. Defaults to `en-US` on create, shown in the plan. On an " +
+					"existing slot type, omitting it keeps the current value, including none. Changed in place.\n\n" +
+					"A slot type needs one to be translated: the service fails every translation write for a slot type " +
+					"stored without a main language, with `500 Failed to update translations.` Slot types created through " +
+					"the API without one, including by this provider before 1.5.0, have none. Set it on those before " +
+					"translating them.",
 			},
 			"values": schema.ListNestedAttribute{
 				Required:            true,
@@ -123,6 +140,9 @@ func (m *slotTypeModelRes) body() map[string]any {
 	if m.Description.ValueString() != "" {
 		out["description"] = m.Description.ValueString()
 	}
+	if s, ok := knownString(m.MainLanguageCode); ok {
+		out["mainLanguageCode"] = s
+	}
 	return out
 }
 
@@ -147,6 +167,9 @@ func (r *slotTypeResource) Create(ctx context.Context, req resource.CreateReques
 	m.ID = m.SlotTypeID
 	if m.Sensitive.IsNull() || m.Sensitive.IsUnknown() {
 		m.Sensitive = types.BoolValue(false)
+	}
+	if m.MainLanguageCode.IsUnknown() {
+		m.MainLanguageCode = types.StringNull()
 	}
 	m.WorkspaceID = resolveWorkspaceID(c, m.WorkspaceID)
 	resp.Diagnostics.Append(resp.State.Set(ctx, &m)...)
@@ -248,6 +271,13 @@ func (r *slotTypeResource) hydrate(m *slotTypeModelRes, body map[string]any) {
 		m.Sensitive = types.BoolValue(s)
 	}
 	m.Description = refreshOptionalString(m.Description, body["description"])
+	// Computed, so the service's value is the truth, including none: a slot type stored without a main
+	// language shows null rather than a value the configuration assumed.
+	if s, ok := body["mainLanguageCode"].(string); ok && s != "" {
+		m.MainLanguageCode = types.StringValue(s)
+	} else {
+		m.MainLanguageCode = types.StringNull()
+	}
 }
 
 // mergeSlotValue folds one wire value into its prior state entry (zero value when the
@@ -314,6 +344,9 @@ func (r *slotTypeResource) Update(ctx context.Context, req resource.UpdateReques
 	// Computed-list issue.
 	if m.Sensitive.IsUnknown() || m.Sensitive.IsNull() {
 		m.Sensitive = types.BoolValue(false)
+	}
+	if m.MainLanguageCode.IsUnknown() {
+		m.MainLanguageCode = types.StringNull()
 	}
 	m.WorkspaceID = resolveWorkspaceID(c, m.WorkspaceID)
 	resp.Diagnostics.Append(resp.State.Set(ctx, &m)...)

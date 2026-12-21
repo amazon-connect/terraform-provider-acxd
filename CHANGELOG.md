@@ -11,6 +11,26 @@ Renaming or retyping an attribute breaks existing state and is a major-version c
 
 ## [Unreleased]
 
+## [1.5.0] - 2026-12-20
+
+### Added
+
+- `acxd_slot_type` and the `acxd_slot_type` data source: new `main_language_code`, the language the
+  values are written in. It defaults to `en-US` on create, shown in the plan. On an existing slot type,
+  omitting it keeps the current value, including none. Changing it updates the slot type in place.
+
+### Fixed
+
+- `acxd_translation`: slot type translations now work.
+  - The service fails every translation write for a slot type stored without a main language, with
+    `500 Failed to update translations.` Every slot type created through the API without one has
+    none, including those created by earlier versions of this provider.
+  - New slot types get `en-US` unless configured. For an existing one, set `main_language_code`.
+  - `acxd_translation` now refuses to write to a slot type that has no main language, and says how to
+    fix it, instead of failing with the bare `500`.
+  - The documentation no longer says to translate slot types in the console.
+  - Verified live: an es-US slot type translation written and read back.
+
 ## [1.4.4] - 2026-12-20
 
 ### Security

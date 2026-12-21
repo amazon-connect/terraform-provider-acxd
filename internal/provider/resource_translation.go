@@ -82,9 +82,11 @@ func (r *translationResource) Schema(_ context.Context, _ resource.SchemaRequest
 			"main-language text. The application's `settings.language_codes` and the deployment's `language_codes` " +
 			"must include the language; the workspace's languages do not change what a deployed application serves " +
 			"(verified end to end through Amazon Connect, December 2026).\n\n" +
-			"~> **Slot types:** as of December 2026 the service rejects every slot type translation written through the " +
-			"SDK with `500 Failed to update translations.`, even with the language enabled. Translate slot types in the " +
-			"console for now. Flows, Live Sync scripts and knowledge bases are not affected.",
+			"~> **Slot types need a main language.** The service fails every translation write for a slot type stored " +
+			"without one, with `500 Failed to update translations.` `acxd_slot_type` sets `main_language_code` to `en-US` " +
+			"on create unless configured. A slot type created through the API without one, including by this provider " +
+			"before 1.5.0, needs `main_language_code` set first, which updates it in place. This resource checks before it " +
+			"writes and says so.",
 		Attributes: map[string]schema.Attribute{
 			"workspace_id": workspaceIDAttribute(),
 			"id": schema.StringAttribute{
@@ -366,8 +368,21 @@ func (r *translationResource) preflight(ctx context.Context, c *client.Client, m
 		return
 	}
 
-	// Ids the resource has: its own text, read back in the main language. Slot types have no main
-	// language, so their value ids come from the slot type itself.
+	// A SLOT TYPE WITHOUT A MAIN LANGUAGE CANNOT BE TRANSLATED. The service fails every translation
+	// write for one with 500 "Failed to update translations." (measured 2026-12-18; setting a main
+	// language fixes it, measured 2026-12-20). Refuse here with the fix rather than send a write that
+	// can only fail.
+	if m.ResourceType.ValueString() == "slotType" && main == "" {
+		diags.AddAttributeError(path.Root("resource_identifier"), "Slot type has no main language",
+			fmt.Sprintf("Slot type %q was stored without a main language, and the service fails every translation "+
+				"write for such a slot type with `500 Failed to update translations.` Set `main_language_code` on its "+
+				"`acxd_slot_type`, for example `main_language_code = \"en-US\"`. That updates the slot type in place, "+
+				"and this translation can then be written in the same apply.", m.ResourceIdentifier.ValueString()))
+		return
+	}
+
+	// Ids the resource has: its own text, read back in the main language. A slot type's value ids
+	// come from the slot type itself.
 	known := map[string]bool{}
 	if m.ResourceType.ValueString() == "slotType" {
 		vals, _ := res.Body["values"].([]any)
@@ -431,15 +446,11 @@ func (r *translationResource) write(ctx context.Context, m *translationModel, di
 	}
 	if err := m.put(ctx, c, content); err != nil {
 		detail := err.Error()
-		// SLOT TYPES ARE REFUSED BY THE SERVICE TODAY. Measured 2026-12-18: every non-empty slot type
-		// translation PUT through the SDK answers 500 "Failed to update translations.", whether or not
-		// the language is enabled or propagated; an empty one succeeds. Flows, Live Sync scripts and
-		// knowledge bases work. Say so instead of leaving a bare 500, and keep the type allowed so it
-		// works the day the service is fixed.
+		// The known cause of a slot type 500, a missing main language, is refused by preflight. A 500 that
+		// gets here has another cause, so say what was ruled out rather than guess.
 		if m.ResourceType.ValueString() == "slotType" && strings.Contains(detail, "500") {
-			detail += "\n\nSlot type translations written through the SDK fail with this error as of December 2026, " +
-				"even with the language enabled. Translate slot types in the console's Translations page for now; " +
-				"flows, Live Sync scripts and knowledge bases are not affected."
+			detail += "\n\nThe slot type has a main language, so this is not the known cause of this error (a slot type " +
+				"stored without one). Check that every `valueId` in the translation exists on the slot type."
 		}
 		diags.AddError(what+" translation failed", detail)
 		return

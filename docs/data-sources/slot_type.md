@@ -59,6 +59,7 @@ output "policy_type_values_pinned" {
 
 - `description` (String) Slot type description as stored, max 200 characters.
 - `id` (String) Same as `slot_type_id`.
+- `main_language_code` (String) The language the values are written in. Null for a slot type stored without one, which the service will not translate.
 - `sensitive` (Boolean) Whether captured values are treated as sensitive.
 - `values` (Attributes List) Enumerated values in the order the SDK returns them (flow routing references `value_id`, not position). (see [below for nested schema](#nestedatt--values))
 

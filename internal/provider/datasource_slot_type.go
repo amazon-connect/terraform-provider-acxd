@@ -40,6 +40,8 @@ type slotTypeDataSourceModel struct {
 	Description types.String           `tfsdk:"description"`
 	Sensitive   types.Bool             `tfsdk:"sensitive"`
 	Values      []slotTypeDSValueModel `tfsdk:"values"`
+	// MainLanguageCode mirrors acxd_slot_type.main_language_code; null for a slot type stored without one.
+	MainLanguageCode types.String `tfsdk:"main_language_code"`
 }
 
 func (d *slotTypeDataSource) Metadata(_ context.Context, req datasource.MetadataRequest, resp *datasource.MetadataResponse) {
@@ -63,6 +65,8 @@ func (d *slotTypeDataSource) Schema(_ context.Context, _ datasource.SchemaReques
 			},
 			"description": schema.StringAttribute{Computed: true, MarkdownDescription: "Slot type description as stored, max 200 characters."},
 			"sensitive":   schema.BoolAttribute{Computed: true, MarkdownDescription: "Whether captured values are treated as sensitive."},
+			"main_language_code": schema.StringAttribute{Computed: true, MarkdownDescription: "The language the values are written in. Null for a " +
+				"slot type stored without one, which the service will not translate."},
 			"values": schema.ListNestedAttribute{
 				Computed:            true,
 				MarkdownDescription: "Enumerated values in the order the SDK returns them (flow routing references `value_id`, not position).",
@@ -117,6 +121,7 @@ func (d *slotTypeDataSource) Read(ctx context.Context, req datasource.ReadReques
 	m.SlotTypeID = types.StringValue(stID)
 	m.Description = dsString(res.Body, "description")
 	m.Sensitive = dsBool(res.Body, "sensitive")
+	m.MainLanguageCode = dsString(res.Body, "mainLanguageCode")
 	// Empty, non-nil so an unexpectedly value-less slot type yields [] rather than
 	// null (a null list errors on iteration in a config).
 	m.Values = []slotTypeDSValueModel{}

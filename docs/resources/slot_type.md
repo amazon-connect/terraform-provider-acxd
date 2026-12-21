@@ -48,6 +48,9 @@ resource "acxd_slot_type" "policy_type" {
 ### Optional
 
 - `description` (String) Human description, max 200 characters. Refreshed on read, so a console edit shows up in `terraform plan`.
+- `main_language_code` (String) The language `values` are written in. Defaults to `en-US` on create, shown in the plan. On an existing slot type, omitting it keeps the current value, including none. Changed in place.
+
+A slot type needs one to be translated: the service fails every translation write for a slot type stored without a main language, with `500 Failed to update translations.` Slot types created through the API without one, including by this provider before 1.5.0, have none. Set it on those before translating them.
 - `sensitive` (Boolean) Whether values captured into this slot are redacted in transcripts and logs. Omitted on create, it is `false`. On an existing slot type, omitting it keeps the current value, including one set in the console. A change to `workspace_id` replaces the slot type, and the plan refuses that while the slot type is sensitive and this attribute is omitted. A replacement Terraform forces by itself, through `-replace`, `replace_triggered_by` or a taint, creates the slot type from configuration alone, so set `true` explicitly wherever redaction matters, and `false` to turn it off. The server's value is adopted on read.
 - `workspace_id` (String) Workspace this resource lives in, sent as `x-workspace-id`. Defaults to the provider's `workspace_id`; set it here to place this resource in a different workspace, which is how one configuration can span several — including a workspace created by `acxd_workspace` **in the same apply**.
 
