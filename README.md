@@ -75,7 +75,7 @@ mkdir acxd-quickstart && cd acxd-quickstart
 cat > main.tf <<'EOF'
 terraform {
   required_providers {
-    acxd = { source = "amazon-connect/acxd", version = "1.4.3" }
+    acxd = { source = "amazon-connect/acxd", version = "1.4.4" }
   }
 }
 
@@ -182,8 +182,10 @@ you out:
 - **`acxd_data_request`**: use the typed `webhook` block for `external`, `inline-static` and
   `flow-module` webhooks, and `webhook_json` for MCP and `provider` webhooks. Importing a flow-module
   data request still fills `webhook_json`.
-- **Secrets**: the API never returns a secret's value or a webhook header's value. On Terraform 1.11
-  or later, use `value_wo` to keep them out of state too.
+- **Secrets**: the provider never reads a secret's value or a webhook header's value back into state,
+  although the service now returns both to any caller allowed to read them. On Terraform 1.11 or later,
+  use `value_wo` to keep them out of state too, and reference header secrets as `{<name>:NLX.Secret}`.
+  See [SECURITY.md](SECURITY.md).
 - **`acxd_role`**: use the permission ids the role API returns, such as `ds:CreateFlow`,
   `ds:CreateApplication` and `ds:CreateDataRequest`. Older ids (`ds:CreateTree`, `ds:CreateBot`,
   `ds:CreateVariable`) are read back under the new names, and the apply fails.
@@ -197,7 +199,7 @@ you out:
 Every resource type can be imported, so an existing application can come under Terraform without being
 rebuilt. Write the resource blocks, add an `import` block for each (the import id is on each resource's
 page in `docs/`), and run `terraform plan` until it shows only imports and no changes. A secret imports
-without its value, because the API never returns it, so set `value_wo` (or `value`) in the
+without its value, because the provider does not read it back, so set `value_wo` (or `value`) in the
 configuration. On an imported `acxd_flow`, declare `ai_description` and `language_codes` before its
 first `nodes_json` or `slot_types` edit: a replacement re-creates the flow from configuration alone,
 and a plan that would drop either fails and prints the lines to add.

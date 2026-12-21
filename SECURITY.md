@@ -60,13 +60,27 @@ backend with access control.
 set `acxd_secret.value_wo` instead of `value`, and each webhook header's `value_wo` instead of
 `value`. Terraform never stores a write-only value in plan or state; the provider reads it from
 configuration at apply time. To rotate one, change the value and bump the matching
-`value_wo_version`, because Terraform cannot see a change to a write-only value. Nothing is lost by
-this: the API never returns a secret's value or a header's value, so drift on either was never
-detectable. The non-write-only `value` attributes remain for older Terraform versions.
+`value_wo_version`, because Terraform cannot see a change to a write-only value. The non-write-only
+`value` attributes remain for older Terraform versions.
+
+**The service returns secret values on read, and the provider does not store them.** Since December
+2026, reading a secret returns its value, and reading or listing data requests returns every webhook
+header value, sensitive or not, to any caller allowed to read them, including the predefined
+read-only role. The provider never copies either into state:
+
+- `acxd_secret` and the `acxd_secret` data source drop the secret's value.
+- Importing an `acxd_data_request`, and the `acxd_data_request` data source, drop every header value
+  and a plaintext OAuth `client_secret`. Placeholder references such as `{name:NLX.Secret}` are kept,
+  because they name a secret rather than hold one.
+- A normal refresh never reads a webhook back into state.
+
+That does not protect the values from anyone who can call the API. Treat read access to a workspace as
+access to its secrets, and keep webhook header secrets in an `acxd_secret` referenced as
+`{<name>:NLX.Secret}`. Then the data request holds only the reference.
 
 | Attribute | Why it is there |
 |---|---|
-| `acxd_secret.value` | Only if you use `value` rather than `value_wo`. Write-only at the API: the service never returns it, so it cannot be imported |
+| `acxd_secret.value` | Only if you use `value` rather than `value_wo`. The provider never reads it back, so it is not imported |
 | `acxd_data_request.webhook.headers[].value`, `webhook.environments{}.headers[].value` | Only if you use `value` rather than `value_wo`. Shared secrets for outbound webhooks live here |
 | `acxd_data_request.webhook_json`, and the `acxd_data_request` data source's `webhook_json` | The free-form webhook config (used for MCP and `provider` webhooks the typed block does not model, and filled by importing a flow-module data request), and the data source's copy of it. Headers inside it hold shared secrets, and a blob cannot have write-only parts, so the whole attribute is Sensitive. Use the typed `webhook` block |
 | `acxd_data_request.webhook.oauth.client_secret` | A **reference** to an OAuth client secret, `{<name>:NLX.Secret}`, not the secret: the secret itself lives in an `acxd_secret`, which can be write-only. The provider refuses a plaintext value here at plan time, because the service would store it as written and return it on every read. Marked Sensitive anyway, as the SDK model marks it |

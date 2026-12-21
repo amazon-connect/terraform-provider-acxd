@@ -2,8 +2,8 @@
 # SPDX-License-Identifier: Apache-2.0
 
 # The value comes from a variable, never a literal. `value_wo` is a write-only argument
-# (Terraform 1.11 or later): Terraform never stores it in plan or state. The SDK never returns
-# secretValue either, so to rotate the secret, change the variable AND bump value_wo_version.
+# (Terraform 1.11 or later): Terraform never stores it in plan or state, and the provider never
+# reads secretValue back, so to rotate the secret, change the variable AND bump value_wo_version.
 # On Terraform before 1.11, use `value` instead; it works the same but is stored in state.
 variable "policy_api_key" {
   type      = string

@@ -17,8 +17,8 @@ A workspace secret, referenced from flows and data-requests as `{<name>:NLX.Secr
 # SPDX-License-Identifier: Apache-2.0
 
 # The value comes from a variable, never a literal. `value_wo` is a write-only argument
-# (Terraform 1.11 or later): Terraform never stores it in plan or state. The SDK never returns
-# secretValue either, so to rotate the secret, change the variable AND bump value_wo_version.
+# (Terraform 1.11 or later): Terraform never stores it in plan or state, and the provider never
+# reads secretValue back, so to rotate the secret, change the variable AND bump value_wo_version.
 # On Terraform before 1.11, use `value` instead; it works the same but is stored in state.
 variable "policy_api_key" {
   type      = string
@@ -74,7 +74,7 @@ The [`terraform import` command](https://developer.hashicorp.com/terraform/cli/c
 # The import id is the secret NAME, not a server-assigned id.
 terraform import acxd_secret.policy_api policyApiKey
 
-# `value` is NOT imported: the SDK never returns secretValue, so the imported resource has a
+# `value` is NOT imported: the provider does not read secretValue back, so the imported resource has a
 # null value and the provider warns about it. `value` is Required, so the next plan cannot run
 # until you supply one — and whatever you supply is what gets written over the live secret.
 # Put the REAL value in config, not a placeholder.

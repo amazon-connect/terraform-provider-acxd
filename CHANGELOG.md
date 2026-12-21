@@ -11,6 +11,27 @@ Renaming or retyping an attribute breaks existing state and is a major-version c
 
 ## [Unreleased]
 
+## [1.4.4] - 2026-12-20
+
+### Security
+
+- `acxd_data_request`: importing a data request, and the `acxd_data_request` data source, no longer
+  copy webhook header values or a plaintext OAuth client secret into state.
+  - The service now returns both in plaintext whenever a data request is read or listed, to any
+    caller allowed to read it, including the predefined read-only role. That would have put webhook
+    shared secrets into Terraform state.
+  - The issue has been reported to the service team.
+  - Placeholder references such as `{name:NLX.Secret}` are still copied, because they name a secret
+    rather than hold one.
+  - State written by an earlier version keeps those values until the data source is read again or the
+    resource is imported again. Rotate any secret that reached state.
+
+### Changed
+
+- `SECURITY.md` and the documentation no longer say the service never returns secret and header
+  values. They now describe what the provider keeps out of state, and recommend referencing webhook
+  header secrets as `{<name>:NLX.Secret}` so the data request holds only the reference.
+
 ## [1.4.3] - 2026-12-19
 
 ### Changed

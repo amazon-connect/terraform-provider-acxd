@@ -31,7 +31,8 @@ import (
 // KEEPING THE SECRET OUT OF STATE. Sensitive only redacts CLI output; `value` still lands in
 // state in cleartext. `value_wo` is a Terraform write-only argument (Terraform 1.11+): Terraform
 // never stores it in plan or state, and the provider reads it from config at apply time. Nothing
-// is lost by that, because the API never returns secretValue, so drift on the value was never
+// is lost by that, because the provider never reads secretValue back (the service returns it in plaintext since
+// 2026-12, which must not reach state), so drift on the value was never
 // detectable. Changing a write-only value is invisible to plan, which is what `value_wo_version`
 // is for: bump it to rotate. `value` stays for Terraform versions before 1.11; set exactly one.
 type secretResource struct{ c *client.Client }
@@ -176,7 +177,7 @@ func (m *secretModel) body() map[string]any {
 // body() OMITS isSensitive from the request in exactly that case — so state asserted a value the
 // service had never been told and might not hold. Nothing caught it, because the attribute is
 // Optional+Computed, so an empty-plan check passes on whatever state says, and this resource has
-// no import step to compare against (the API never returns secretValue, so ImportStateVerify
+// no import step to compare against (the provider never reads secretValue back, so ImportStateVerify
 // cannot pass at all).
 //
 // Order matters. A config-supplied value is kept untouched, because it is the PLANNED value and
@@ -333,13 +334,13 @@ func (r *secretResource) Delete(ctx context.Context, req resource.DeleteRequest,
 	}
 }
 
-// ImportState imports by name. NOTE: `value` cannot be imported — the API never returns it
+// ImportState imports by name. NOTE: `value` is not imported — the provider never reads it back
 // — so an imported secret has a null value and the first plan will show setting it. That is
 // correct and unavoidable, not a provider bug.
 func (r *secretResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
 	resource.ImportStatePassthroughID(ctx, path.Root("name"), req, resp)
 	resp.Diagnostics.AddWarning(
 		"Secret value cannot be imported",
-		"The SDK never returns `secretValue`, so the imported resource has no value. "+
+		"The provider does not read `secretValue` back, so the imported resource has no value. "+
 			"Set `value_wo` (with `value_wo_version`) or `value` in config before applying, or the next apply will send an empty secret.")
 }
