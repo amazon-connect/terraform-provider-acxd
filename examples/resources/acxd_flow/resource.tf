@@ -24,7 +24,7 @@ resource "acxd_flow" "authenticate" {
   # built-in typed slots never capture, so free text plus server-side normalization
   # is the shape that works.
   slot_types = [
-    { name = "customerId", type = "NLX.AlphaNumeric", sensitive = true },
+    { name = "customerId", type = "NLX.AlphaNumeric", sensitive = true, ai_description = "The caller's customer ID." },
   ]
 
   # The SERVICE requires every node id to be a UUIDv4 and rejects anything else with the

@@ -170,6 +170,10 @@ func planFlowCreate(ctx context.Context, req resource.ModifyPlanRequest, resp *r
 			stringListValue([]string{plannedMain.ValueString()}))...)
 	}
 	for i, s := range flowSlots(ctx, req.Config) {
+		if s.AIDescription.IsNull() {
+			d.Append(resp.Plan.SetAttribute(ctx, path.Root("slot_types").AtListIndex(i).AtName("ai_description"),
+				types.StringNull())...)
+		}
 		if s.Sensitive.IsNull() {
 			d.Append(resp.Plan.SetAttribute(ctx, path.Root("slot_types").AtListIndex(i).AtName("sensitive"),
 				types.BoolValue(flowDefaultSensitive))...)
@@ -373,7 +377,19 @@ func flowReplaceGuard(ctx context.Context, req resource.ModifyPlanRequest, reaso
 		keeps = append(keeps, "untrained = false")
 	}
 	stSlots := flowSlots(ctx, req.State)
-	for _, cs := range flowSlots(ctx, req.Config) {
+	cfgSlots := flowSlots(ctx, req.Config)
+	for _, cs := range cfgSlots {
+		if !isKnown(cs.Name) || !cs.AIDescription.IsNull() {
+			continue
+		}
+		if v := slotAIDescription(stSlots, cs.Name.ValueString()); isKnown(v) && v.ValueString() != "" {
+			slot := "slot_types[" + hclQuote(cs.Name.ValueString()) + "].ai_description"
+			q := hclQuote(v.ValueString())
+			resets = append(resets, slot+": "+q+" becomes none")
+			keeps = append(keeps, "ai_description = "+q+"  # on the slot_types entry named "+hclQuote(cs.Name.ValueString()))
+		}
+	}
+	for _, cs := range cfgSlots {
 		if !isKnown(cs.Name) || !cs.Sensitive.IsNull() {
 			continue
 		}

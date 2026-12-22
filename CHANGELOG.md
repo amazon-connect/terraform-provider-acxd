@@ -11,6 +11,16 @@ Renaming or retyping an attribute breaks existing state and is a major-version c
 
 ## [Unreleased]
 
+### Added
+
+- `acxd_flow` and its data source: `slot_types[].ai_description`, the text a generative journey reads to know what to
+  capture into the slot.
+
+### Fixed
+
+- Creating or replacing a flow no longer silently drops its slots' AI descriptions. A replacement of a flow whose slot
+  has one that the configuration does not set is now refused at plan time, naming the slot.
+
 ## [1.5.0] - 2026-12-20
 
 ### Added
