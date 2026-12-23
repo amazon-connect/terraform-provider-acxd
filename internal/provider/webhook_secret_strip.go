@@ -17,8 +17,12 @@ import "regexp"
 // refresh the webhook. A value that is only a placeholder reference, `{name:NLX.Secret}` and the like,
 // is kept: it names a secret rather than holding one, and dropping it would lose real configuration.
 
-// placeholderOnlyRe matches a value that is exactly one `{name:NLX.<Type>}` reference.
-var placeholderOnlyRe = regexp.MustCompile(`^\s*\{[A-Za-z0-9\-_. ]+:NLX\.[A-Za-z]+\}\s*$`)
+// placeholderOnlyRe matches a header value that is exactly one of the documented references: a secret
+// `{name:NLX.Secret}`, a context variable `{Context.name}` or `{name:NLX.Context}`, a system value
+// `{System.name}` or `{System.name:NLX.System}`, or a data request field `{request.path:NLX.Variable}`.
+// Up to 1.6.0 it matched any `{name:NLX.<Type>}`, which kept slot references no header resolves and
+// dropped the `{Context.name}` and `{System.name}` forms, so an import planned a change to put them back.
+var placeholderOnlyRe = regexp.MustCompile(`^\s*\{(?:[A-Za-z0-9\-_. ]+:NLX\.(?:Secret|Context|System|Variable)|(?:Context|System)\.[A-Za-z0-9\-_.]+)\}\s*$`)
 
 // withoutWebhookSecrets returns a copy of a webhook with header values and a plaintext OAuth client
 // secret removed. The input is not modified.
@@ -57,7 +61,7 @@ func withoutWebhookSecrets(w map[string]any) map[string]any {
 		for k, v := range o {
 			cp[k] = v
 		}
-		if s, ok := cp["clientSecret"].(string); ok && !placeholderOnlyRe.MatchString(s) {
+		if s, ok := cp["clientSecret"].(string); ok && !oauthSecretRefRe.MatchString(s) { // only a secret reference is a valid client secret
 			delete(cp, "clientSecret")
 		}
 		out["oauth"] = cp

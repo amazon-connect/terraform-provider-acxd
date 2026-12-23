@@ -77,6 +77,10 @@ func flowFixture(desc string, untrained bool, lang string) flowModel {
 		NodesJSON:     types.StringValue(`{}`),
 		AIDescription: types.StringNull(),
 		LanguageCodes: stringListValue([]string{lang}),
+		// Typed nulls: a zero-value Object or List has no element type, and setting one fails.
+		Metadata:         types.ObjectNull(flowMetadataAttrTypes),
+		ContextVariables: types.ListNull(flowContextVariableType()),
+		MCPJSON:          types.StringNull(),
 	}
 }
 
@@ -182,6 +186,9 @@ func TestFlowUpdateCoversEveryConfigurableAttribute(t *testing.T) {
 		"main_language_code": "PATCH",
 		"ai_description":     "PATCH (an in-place clear is refused at plan time)",
 		"language_codes":     "PATCH (with mainLanguageCode)",
+		"metadata":           "PATCH",
+		"context_variables":  "PATCH",
+		"mcp_json":           "PATCH",
 		// Not a PATCH: there is no move-between-workspaces operation, and there could not be a safe
 		// one — a workspace is the tenancy boundary, so a different workspace is a different object.
 		"workspace_id": "replace (RequiresReplace)",
@@ -309,7 +316,8 @@ func TestFlowPatchBody(t *testing.T) {
 	t.Run("nodes and slotTypes are never sent", func(t *testing.T) {
 		plan := withCodes(withMain(withAI(base, types.StringValue("new")), "en-GB"), stringListValue([]string{"en-GB"}))
 		plan.NodesJSON = types.StringValue(`{"a":{"type":"start"}}`)
-		plan.SlotTypes = []slotTypeModel{{Name: types.StringValue("customerId"), Type: types.StringValue("NLX.AlphaNumeric"), Sensitive: types.BoolValue(true)}}
+		plan.SlotTypes = []slotTypeModel{{Name: types.StringValue("customerId"), Type: types.StringValue("NLX.AlphaNumeric"), Sensitive: types.BoolValue(true),
+			Regex: types.StringNull(), Examples: types.ListNull(types.StringType)}}
 		body, err := flowPatchBody(plan, base)
 		if err != nil {
 			t.Fatal(err)

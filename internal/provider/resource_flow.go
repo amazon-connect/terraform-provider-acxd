@@ -15,6 +15,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/boolplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/listplanmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/objectplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
@@ -61,6 +62,10 @@ type slotTypeModel struct {
 	Sensitive types.Bool   `tfsdk:"sensitive"`
 	// AIDescription is what a generative journey reads to know what to capture into the slot.
 	AIDescription types.String `tfsdk:"ai_description"`
+	// Regex and Examples are keyed on the slot's name like AIDescription. They used to be sent as
+	// nothing and [] on every create, so a replacement erased them (flow_fields.go).
+	Regex    types.String `tfsdk:"regex"`
+	Examples types.List   `tfsdk:"examples"`
 }
 
 type flowModel struct {
@@ -78,6 +83,12 @@ type flowModel struct {
 	// Go slice cannot hold that.
 	AIDescription types.String `tfsdk:"ai_description"`
 	LanguageCodes types.List   `tfsdk:"language_codes"`
+
+	// See flow_fields.go: refreshed on read, kept when omitted, changed in place, and guarded on
+	// replacement.
+	Metadata         types.Object `tfsdk:"metadata"`
+	ContextVariables types.List   `tfsdk:"context_variables"`
+	MCPJSON          types.String `tfsdk:"mcp_json"`
 }
 
 func (r *flowResource) Metadata(_ context.Context, req resource.MetadataRequest, resp *resource.MetadataResponse) {
@@ -190,6 +201,42 @@ func (r *flowResource) Schema(_ context.Context, _ resource.SchemaRequest, resp 
 					"A replacement forced by `terraform apply -replace`, `replace_triggered_by` or a taint is not seen by that check, so declare `language_codes` on any flow that uses `replace_triggered_by`. " +
 					"This sets the flow's language codes only: translated message text lives in the workspace translation table, which this resource does not manage.",
 			},
+			"metadata": schema.SingleNestedAttribute{
+				Optional:      true,
+				Computed:      true,
+				PlanModifiers: []planmodifier.Object{objectplanmodifier.UseStateForUnknown()},
+				MarkdownDescription: "Where the flow sits in the console: its folder `path` and its `tags`. Changed in place by a `PATCH`; " +
+					"refreshed on read, so a console edit shows up in `terraform plan`, and filled in by `terraform import`. " +
+					"Omit it to leave the flow's current metadata alone. " + flowFieldReplaceNote("metadata"),
+				Attributes: map[string]schema.Attribute{
+					"path": schema.StringAttribute{Optional: true, MarkdownDescription: "Folder path, e.g. `support/billing`."},
+					"tags": schema.ListAttribute{Optional: true, ElementType: types.StringType, MarkdownDescription: "Tags, up to 5."},
+				},
+			},
+			"context_variables": schema.ListNestedAttribute{
+				Optional:      true,
+				Computed:      true,
+				PlanModifiers: []planmodifier.List{listplanmodifier.UseStateForUnknown()},
+				MarkdownDescription: "Context variables the flow declares, each a `name` and a `type` (`text`, `number` or `boolean`). " +
+					"Changed in place by a `PATCH`, refreshed on read and filled in by `terraform import`. " +
+					"Omit it to leave the flow's current context variables alone; `[]` sends none. " + flowFieldReplaceNote("context_variables"),
+				NestedObject: schema.NestedAttributeObject{
+					Attributes: map[string]schema.Attribute{
+						"name": schema.StringAttribute{Required: true, MarkdownDescription: "Variable name."},
+						"type": schema.StringAttribute{Required: true, MarkdownDescription: "`text`, `number` or `boolean`.",
+							Validators: []validator.String{stringOneOf(flowContextVariableTypes...)}},
+					},
+				},
+			},
+			"mcp_json": schema.StringAttribute{
+				Optional:      true,
+				Computed:      true,
+				PlanModifiers: []planmodifier.String{stringplanmodifier.UseStateForUnknown(), jsonSemanticEquality{}},
+				MarkdownDescription: "The flow's MCP configuration as a JSON object (`mcp` in the API): `input` and `output`, each " +
+					"`{ name, schema }` with a JSON schema. JSON because the schemas are free-form. Changed in place by a `PATCH`, " +
+					"refreshed on read and filled in by `terraform import`. Omit it to leave the current configuration alone. " +
+					flowFieldReplaceNote("mcp_json"),
+			},
 			"nodes_json": schema.StringAttribute{
 				Required:            true,
 				MarkdownDescription: "UUID→node map as JSON. ForceNew. Normalized on write. Compared semantically (key order / whitespace insensitive) so the SDK's own key ordering doesn't force a spurious replace after `terraform import`.",
@@ -219,6 +266,20 @@ func (r *flowResource) Schema(_ context.Context, _ resource.SchemaRequest, resp 
 								"`\"\"` creates the slot without one. A replacement creates the new flow from configuration alone, " +
 								"so a plan that would replace a flow with a slot description this configuration does not set fails " +
 								"and names the slot.",
+						},
+						"regex": schema.StringAttribute{
+							Optional:            true,
+							Computed:            true,
+							Validators:          []validator.String{stringMaxLen(300)},
+							PlanModifiers:       []planmodifier.String{keepStringByKey{key: "name"}},
+							MarkdownDescription: "A regular expression the captured value must match, max 300 characters. " + flowSlotKeepNote,
+						},
+						"examples": schema.ListAttribute{
+							Optional:            true,
+							Computed:            true,
+							ElementType:         types.StringType,
+							PlanModifiers:       []planmodifier.List{keepListByKey{key: "name"}},
+							MarkdownDescription: "Example values for the slot. " + flowSlotKeepNote,
 						},
 						"sensitive": schema.BoolAttribute{
 							Optional: true,
@@ -283,13 +344,18 @@ func (m *flowModel) body() (map[string]any, error) {
 		if isKnown(s.Sensitive) {
 			sensitive = s.Sensitive.ValueBool()
 		}
+		examples := []any{}
+		if isKnown(s.Examples) {
+			examples = listStrings(s.Examples)
+		}
 		slot := map[string]any{
 			"name":      s.Name.ValueString(),
 			"type":      s.Type.ValueString(),
 			"sensitive": sensitive,
-			"examples":  []any{},
+			"examples":  examples,
 		}
 		putIfSet(slot, "aiDescription", s.AIDescription)
+		putIfSet(slot, "regex", s.Regex)
 		slots = append(slots, slot)
 	}
 	codes := m.languageCodesToSend()
@@ -309,8 +375,33 @@ func (m *flowModel) body() (map[string]any, error) {
 	// Sent only when set: the service accepts aiDescription on create (verified live), and an
 	// absent key is what every create sent before the attribute existed.
 	putIfSet(out, "aiDescription", m.AIDescription)
+	if md := flowMetadataToWire(m.Metadata); md != nil {
+		out["metadata"] = md
+	}
+	if cv := flowContextVariablesToWire(m.ContextVariables); cv != nil {
+		out["contextVariables"] = cv
+	}
+	mcp, err := flowMCPToWire(m.MCPJSON)
+	if err != nil {
+		return nil, err
+	}
+	if mcp != nil {
+		out["mcp"] = mcp
+	}
 	return out, nil
 }
+
+// flowFieldReplaceNote is the replacement sentence the flow-level fields share.
+func flowFieldReplaceNote(attr string) string {
+	return "A replacement creates the new flow from configuration alone, so a plan that would replace a flow holding a `" +
+		attr + "` this configuration does not set fails and prints the line to add. `terraform apply -replace`, " +
+		"`replace_triggered_by` and a taint bypass that check, so declare it on any flow that uses `replace_triggered_by`."
+}
+
+// flowSlotKeepNote is the omit-keeps sentence for a slot's regex and examples.
+const flowSlotKeepNote = "Omit it to keep the current value of the slot with the same name, which a refresh and " +
+	"`terraform import` fill in. A replacement creates the new flow from configuration alone, so a plan that would " +
+	"replace a flow whose slot holds one this configuration does not set fails and names the slot."
 
 func (r *flowResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {
 	var m flowModel
@@ -379,11 +470,14 @@ func (m *flowModel) refreshSlotTypes(body map[string]any) {
 		name, _ := sm["name"].(string)
 		typ, _ := sm["type"].(string)
 		sens, _ := sm["sensitive"].(bool)
+		prior, _ := slotByName(m.SlotTypes, name)
 		out = append(out, slotTypeModel{
 			AIDescription: refreshSlotAIDescription(slotAIDescription(m.SlotTypes, name), sm["aiDescription"]),
 			Name:          types.StringValue(name),
 			Type:          types.StringValue(typ),
 			Sensitive:     types.BoolValue(sens),
+			Regex:         refreshKeyedString(prior.Regex, sm["regex"]),
+			Examples:      refreshKeyedList(prior.Examples, sm["examples"]),
 		})
 	}
 	if len(out) == 0 {
@@ -569,6 +663,9 @@ func (r *flowResource) Read(ctx context.Context, req resource.ReadRequest, resp 
 	m.Description = refreshOptionalString(m.Description, res.Body["description"])
 	m.AIDescription = refreshAIDescription(m.AIDescription, res.Body)
 	m.LanguageCodes = resolveFlowLanguageCodes(m.LanguageCodes, res.Body["languageCodes"])
+	m.Metadata = flowMetadataFromWire(m.Metadata, res.Body["metadata"])
+	m.ContextVariables = flowContextVariablesFromWire(m.ContextVariables, res.Body["contextVariables"])
+	m.MCPJSON = flowMCPFromWire(m.MCPJSON, res.Body["mcp"])
 	if u, ok := res.Body["untrained"].(bool); ok {
 		m.Untrained = types.BoolValue(u)
 	}
@@ -652,6 +749,15 @@ func (r *flowResource) Update(ctx context.Context, req resource.UpdateRequest, r
 	if m.LanguageCodes.IsUnknown() {
 		m.LanguageCodes = prior.LanguageCodes
 	}
+	if m.Metadata.IsUnknown() {
+		m.Metadata = prior.Metadata
+	}
+	if m.ContextVariables.IsUnknown() {
+		m.ContextVariables = prior.ContextVariables
+	}
+	if m.MCPJSON.IsUnknown() {
+		m.MCPJSON = prior.MCPJSON
+	}
 	r.applyComputed(&m)
 	m.WorkspaceID = resolveWorkspaceID(c, m.WorkspaceID)
 	resp.Diagnostics.Append(resp.State.Set(ctx, &m)...)
@@ -712,6 +818,23 @@ func flowPatchBody(m, prior flowModel) (map[string]any, error) {
 			body["aiDescription"] = v
 		}
 	}
+	// The flow-level fields of flow_fields.go, each when set and changed. A PATCH that leaves them out
+	// keeps them, and one that carries them replaces them (both measured live 2026-12-23).
+	if isKnown(m.Metadata) && !m.Metadata.Equal(prior.Metadata) {
+		body["metadata"] = flowMetadataToWire(m.Metadata)
+	}
+	if isKnown(m.ContextVariables) && !m.ContextVariables.Equal(prior.ContextVariables) {
+		body["contextVariables"] = flowContextVariablesToWire(m.ContextVariables)
+	}
+	if isKnown(m.MCPJSON) && !m.MCPJSON.Equal(prior.MCPJSON) {
+		mcp, err := flowMCPToWire(m.MCPJSON)
+		if err != nil {
+			return nil, err
+		}
+		if mcp != nil {
+			body["mcp"] = mcp
+		}
+	}
 	return body, nil
 }
 
@@ -751,7 +874,22 @@ func (r *flowResource) applyComputed(m *flowModel) {
 	if m.LanguageCodes.IsUnknown() {
 		m.LanguageCodes = types.ListNull(types.StringType)
 	}
+	if m.Metadata.IsUnknown() {
+		m.Metadata = types.ObjectNull(flowMetadataAttrTypes)
+	}
+	if m.ContextVariables.IsUnknown() {
+		m.ContextVariables = types.ListNull(flowContextVariableType())
+	}
+	if m.MCPJSON.IsUnknown() {
+		m.MCPJSON = types.StringNull()
+	}
 	for i := range m.SlotTypes {
+		if m.SlotTypes[i].Regex.IsUnknown() {
+			m.SlotTypes[i].Regex = types.StringNull()
+		}
+		if m.SlotTypes[i].Examples.IsUnknown() {
+			m.SlotTypes[i].Examples = types.ListNull(types.StringType)
+		}
 		if m.SlotTypes[i].AIDescription.IsUnknown() {
 			m.SlotTypes[i].AIDescription = types.StringNull()
 		}

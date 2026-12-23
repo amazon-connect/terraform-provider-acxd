@@ -11,15 +11,29 @@ Renaming or retyping an attribute breaks existing state and is a major-version c
 
 ## [Unreleased]
 
+## [1.7.0] - 2026-12-23
+
 ### Added
 
 - `acxd_flow` and its data source: `slot_types[].ai_description`, the text a generative journey reads to know what to
   capture into the slot.
+- `acxd_flow` and its data source: `metadata` (the flow's folder `path` and `tags`), `context_variables`, `mcp_json`,
+  and `slot_types[].regex` and `slot_types[].examples`. Each is refreshed on read and kept when omitted; the
+  flow-level ones change in place.
 
 ### Fixed
 
 - Creating or replacing a flow no longer silently drops its slots' AI descriptions. A replacement of a flow whose slot
   has one that the configuration does not set is now refused at plan time, naming the slot.
+  Contributed by @gabrielmdsv (#27).
+- Replacing a flow no longer silently drops its metadata, context variables, MCP configuration, or its slots'
+  regex and examples. A node edit replaces a flow, so before this any node edit to a flow organized or configured
+  in the console erased them. A replacement that would drop one the configuration does not set is now refused at
+  plan time, with the line to add.
+- Importing a data request keeps exactly the documented header references (`{name:NLX.Secret}`, `{Context.name}`,
+  `{name:NLX.Context}`, `{System.name}`, `{System.name:NLX.System}` and `{request.path:NLX.Variable}`) and drops
+  every other value. `{Context.name}` and `{System.name}` used to be dropped, so the first plan after an import
+  showed a change to put them back. An OAuth client secret is kept only as a `{name:NLX.Secret}` reference.
 
 ## [1.6.0] - 2026-12-22
 

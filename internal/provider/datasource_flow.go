@@ -196,6 +196,8 @@ type flowDSSlotTypeModel struct {
 	Sensitive types.Bool   `tfsdk:"sensitive"`
 	// AIDescription mirrors the resource's slot_types[].ai_description.
 	AIDescription types.String `tfsdk:"ai_description"`
+	Regex         types.String `tfsdk:"regex"`
+	Examples      types.List   `tfsdk:"examples"`
 }
 
 type flowDataSourceModel struct {
@@ -207,6 +209,10 @@ type flowDataSourceModel struct {
 	MainLanguage types.String          `tfsdk:"main_language_code"`
 	NodesJSON    types.String          `tfsdk:"nodes_json"`
 	SlotTypes    []flowDSSlotTypeModel `tfsdk:"slot_types"`
+	// Mirrors of the resource's flow-level fields (flow_fields.go).
+	Metadata         types.Object `tfsdk:"metadata"`
+	ContextVariables types.List   `tfsdk:"context_variables"`
+	MCPJSON          types.String `tfsdk:"mcp_json"`
 }
 
 func (d *flowDataSource) Metadata(_ context.Context, req datasource.MetadataRequest, resp *datasource.MetadataResponse) {
@@ -245,9 +251,30 @@ func (d *flowDataSource) Schema(_ context.Context, _ datasource.SchemaRequest, r
 						"type":           schema.StringAttribute{Computed: true, MarkdownDescription: "Built-in slot type (e.g. `NLX.AlphaNumeric`, `NLX.Date`) or the name of a custom `acxd_slot_type`."},
 						"ai_description": schema.StringAttribute{Computed: true, MarkdownDescription: "The slot's AI description."},
 						"sensitive":      schema.BoolAttribute{Computed: true, MarkdownDescription: "Whether the captured value is redacted in transcripts and logs."},
+						"regex":          schema.StringAttribute{Computed: true, MarkdownDescription: "The regular expression the captured value must match. Null when unset."},
+						"examples":       schema.ListAttribute{Computed: true, ElementType: types.StringType, MarkdownDescription: "Example values for the slot. Null when none."},
 					},
 				},
 			},
+			"metadata": schema.SingleNestedAttribute{
+				Computed:            true,
+				MarkdownDescription: "The flow's folder `path` and `tags`. Null when the flow has neither.",
+				Attributes: map[string]schema.Attribute{
+					"path": schema.StringAttribute{Computed: true, MarkdownDescription: "Folder path."},
+					"tags": schema.ListAttribute{Computed: true, ElementType: types.StringType, MarkdownDescription: "Tags."},
+				},
+			},
+			"context_variables": schema.ListNestedAttribute{
+				Computed:            true,
+				MarkdownDescription: "Context variables the flow declares. Null when none.",
+				NestedObject: schema.NestedAttributeObject{
+					Attributes: map[string]schema.Attribute{
+						"name": schema.StringAttribute{Computed: true, MarkdownDescription: "Variable name."},
+						"type": schema.StringAttribute{Computed: true, MarkdownDescription: "`text`, `number` or `boolean`."},
+					},
+				},
+			},
+			"mcp_json": schema.StringAttribute{Computed: true, MarkdownDescription: "The flow's MCP configuration as JSON. Null when unset."},
 		},
 	}
 }
@@ -299,8 +326,13 @@ func (d *flowDataSource) Read(ctx context.Context, req datasource.ReadRequest, r
 				Type:          dsString(sm, "type"),
 				Sensitive:     types.BoolValue(sens),
 				AIDescription: dsString(sm, "aiDescription"),
+				Regex:         refreshKeyedString(types.StringNull(), sm["regex"]),
+				Examples:      refreshKeyedList(types.ListNull(types.StringType), sm["examples"]),
 			})
 		}
 	}
+	m.Metadata = flowMetadataFromWire(types.ObjectNull(flowMetadataAttrTypes), res.Body["metadata"])
+	m.ContextVariables = flowContextVariablesFromWire(types.ListNull(flowContextVariableType()), res.Body["contextVariables"])
+	m.MCPJSON = flowMCPFromWire(types.StringNull(), res.Body["mcp"])
 	resp.Diagnostics.Append(resp.State.Set(ctx, &m)...)
 }

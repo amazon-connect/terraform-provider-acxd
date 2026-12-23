@@ -89,3 +89,22 @@ func TestImportedWebhookCarriesNoSecretValues(t *testing.T) {
 		t.Errorf("webhook_json import must exist and carry no header values: %s", js.WebhookJSON.ValueString())
 	}
 }
+
+// The header references import keeps are exactly the documented forms. Anything else, including a
+// slot-type reference, is treated as a value and dropped.
+func TestPlaceholderOnlyRe(t *testing.T) {
+	keep := []string{"{webhookKey:NLX.Secret}", " {s:NLX.Secret} ", "{Context.customerId}", "{customerId:NLX.Context}",
+		"{System.utterance}", "{System.utterance:NLX.System}", "{getPolicy.data.id:NLX.Variable}"}
+	drop := []string{"plaintext", "{x:NLX.AlphaNumeric}", "{x:NLX.Date}", "Bearer {s:NLX.Secret}", "{s:NLX.Secret}{t:NLX.Secret}",
+		"{Context.}", "{Other.thing}", ""}
+	for _, v := range keep {
+		if !placeholderOnlyRe.MatchString(v) {
+			t.Errorf("%q is a documented reference and must be kept", v)
+		}
+	}
+	for _, v := range drop {
+		if placeholderOnlyRe.MatchString(v) {
+			t.Errorf("%q is not a documented reference and must be dropped", v)
+		}
+	}
+}

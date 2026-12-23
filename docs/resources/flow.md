@@ -120,9 +120,12 @@ resource "acxd_flow" "authenticate" {
 ### Optional
 
 - `ai_description` (String) The flow's AI description. The ACXD console's Routing panel says a flow is matched to a user's utterance by this text. Sent on create and changed in place by a `PATCH`; refreshed on read, so a console edit shows up in `terraform plan`, and filled in by `terraform import`. Omit it to leave the flow's current AI description alone. ACXD cannot clear an AI description in place (a `PATCH` with `""` or `null` succeeds and changes nothing), so `""` means "create this flow without one": it applies when the flow is created or replaced, and on a flow that already has one it fails at plan time rather than report a change that did not happen. A replacement creates the new flow from configuration alone, so a plan that would replace a flow with an AI description this configuration does not set fails and prints the line to add. A replacement forced by `terraform apply -replace`, `replace_triggered_by` or a taint is not seen by that check, so declare `ai_description` on any flow that uses `replace_triggered_by`.
+- `context_variables` (Attributes List) Context variables the flow declares, each a `name` and a `type` (`text`, `number` or `boolean`). Changed in place by a `PATCH`, refreshed on read and filled in by `terraform import`. Omit it to leave the flow's current context variables alone; `[]` sends none. A replacement creates the new flow from configuration alone, so a plan that would replace a flow holding a `context_variables` this configuration does not set fails and prints the line to add. `terraform apply -replace`, `replace_triggered_by` and a taint bypass that check, so declare it on any flow that uses `replace_triggered_by`. (see [below for nested schema](#nestedatt--context_variables))
 - `description` (String) Human description. Changed in place by a `PATCH`. Refreshed on read, so a console edit shows up in `terraform plan`.
 - `language_codes` (List of String) Every language the flow serves, `main_language_code` included, e.g. `["en-US", "fr-CA"]`. Each entry must be a member of the SDK's LanguageCode enum, checked at plan time, and the list must not be empty, must not repeat a code, and must include `main_language_code`. Sent on create and changed in place by a `PATCH` that carries `mainLanguageCode` with it; refreshed on read and filled in by `terraform import`. Omitted, it is `[main_language_code]` on create and keeps the flow's current languages afterwards; changing `main_language_code` then puts the new main language in place of the old one, unless the list already includes it, and keeps every other language. Order is not significant: a list holding the flow's codes in another order plans no change. A replacement creates the new flow from configuration alone, so a plan that would replace a flow serving languages this configuration does not set fails and prints the line to add. A replacement forced by `terraform apply -replace`, `replace_triggered_by` or a taint is not seen by that check, so declare `language_codes` on any flow that uses `replace_triggered_by`. This sets the flow's language codes only: translated message text lives in the workspace translation table, which this resource does not manage.
 - `main_language_code` (String) Primary language. Defaults to `en-US` on create, shown in the plan; omitted on an existing flow, it keeps the flow's current value. Changed in place by a `PATCH` that also sends `languageCodes`: when `language_codes` is omitted, the new main language replaces the old one in the flow's languages unless they already include it, so the other languages are kept.
+- `mcp_json` (String) The flow's MCP configuration as a JSON object (`mcp` in the API): `input` and `output`, each `{ name, schema }` with a JSON schema. JSON because the schemas are free-form. Changed in place by a `PATCH`, refreshed on read and filled in by `terraform import`. Omit it to leave the current configuration alone. A replacement creates the new flow from configuration alone, so a plan that would replace a flow holding a `mcp_json` this configuration does not set fails and prints the line to add. `terraform apply -replace`, `replace_triggered_by` and a taint bypass that check, so declare it on any flow that uses `replace_triggered_by`.
+- `metadata` (Attributes) Where the flow sits in the console: its folder `path` and its `tags`. Changed in place by a `PATCH`; refreshed on read, so a console edit shows up in `terraform plan`, and filled in by `terraform import`. Omit it to leave the flow's current metadata alone. A replacement creates the new flow from configuration alone, so a plan that would replace a flow holding a `metadata` this configuration does not set fails and prints the line to add. `terraform apply -replace`, `replace_triggered_by` and a taint bypass that check, so declare it on any flow that uses `replace_triggered_by`. (see [below for nested schema](#nestedatt--metadata))
 - `slot_types` (Attributes List) Flow-level slot declarations. ForceNew. Required for `user_choice` elicitation. (see [below for nested schema](#nestedatt--slot_types))
 - `untrained` (Boolean) Skip Lex NLU training for a clean build. Defaults to true on create, shown in the plan; omitted on an existing flow, it keeps the flow's current value. Changed in place by a scalar `PATCH` that leaves the node tree untouched. Whether an application containing a retrained flow then BUILDS correctly is not yet verified. NOTE: on an untrained flow, built-in slot types (NLX.Date/NLX.Number) do not capture — use NLX.AlphaNumeric + server-side normalize.
 - `workspace_id` (String) Workspace this resource lives in, sent as `x-workspace-id`. Defaults to the provider's `workspace_id`; set it here to place this resource in a different workspace, which is how one configuration can span several — including a workspace created by `acxd_workspace` **in the same apply**.
@@ -132,6 +135,24 @@ resource "acxd_flow" "authenticate" {
 ### Read-Only
 
 - `id` (String) Same as `flow_id`.
+
+<a id="nestedatt--context_variables"></a>
+### Nested Schema for `context_variables`
+
+Required:
+
+- `name` (String) Variable name.
+- `type` (String) `text`, `number` or `boolean`.
+
+
+<a id="nestedatt--metadata"></a>
+### Nested Schema for `metadata`
+
+Optional:
+
+- `path` (String) Folder path, e.g. `support/billing`.
+- `tags` (List of String) Tags, up to 5.
+
 
 <a id="nestedatt--slot_types"></a>
 ### Nested Schema for `slot_types`
@@ -144,6 +165,8 @@ Required:
 Optional:
 
 - `ai_description` (String) The slot's AI description, which a generative journey reads to know what to capture. Filled in by `terraform import`. Omit it to keep the current value of the slot with the same name; `""` creates the slot without one. A replacement creates the new flow from configuration alone, so a plan that would replace a flow with a slot description this configuration does not set fails and names the slot.
+- `examples` (List of String) Example values for the slot. Omit it to keep the current value of the slot with the same name, which a refresh and `terraform import` fill in. A replacement creates the new flow from configuration alone, so a plan that would replace a flow whose slot holds one this configuration does not set fails and names the slot.
+- `regex` (String) A regular expression the captured value must match, max 300 characters. Omit it to keep the current value of the slot with the same name, which a refresh and `terraform import` fill in. A replacement creates the new flow from configuration alone, so a plan that would replace a flow whose slot holds one this configuration does not set fails and names the slot.
 - `sensitive` (Boolean) Whether the captured value is redacted in transcripts and logs. Omitting it writes `false` on create and keeps the current value on an existing flow.
 
 ## Import

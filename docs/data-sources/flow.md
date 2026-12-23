@@ -87,12 +87,33 @@ resource "acxd_flow" "authenticate_staging" {
 
 ### Read-Only
 
+- `context_variables` (Attributes List) Context variables the flow declares. Null when none. (see [below for nested schema](#nestedatt--context_variables))
 - `description` (String) Human description.
 - `id` (String) Same as `flow_id`.
 - `main_language_code` (String) Primary language code (e.g. `en-US`).
+- `mcp_json` (String) The flow's MCP configuration as JSON. Null when unset.
+- `metadata` (Attributes) The flow's folder `path` and `tags`. Null when the flow has neither. (see [below for nested schema](#nestedatt--metadata))
 - `nodes_json` (String) UUID→node map as JSON, exactly as stored by the SDK. Safe to feed into `acxd_flow.nodes_json`: that attribute compares JSON semantically, so the SDK's key ordering does not trigger a replace.
 - `slot_types` (Attributes List) Flow-level slot declarations, required for `user_choice` elicitation. (see [below for nested schema](#nestedatt--slot_types))
 - `untrained` (Boolean) Whether Lex NLU training is skipped for this flow.
+
+<a id="nestedatt--context_variables"></a>
+### Nested Schema for `context_variables`
+
+Read-Only:
+
+- `name` (String) Variable name.
+- `type` (String) `text`, `number` or `boolean`.
+
+
+<a id="nestedatt--metadata"></a>
+### Nested Schema for `metadata`
+
+Read-Only:
+
+- `path` (String) Folder path.
+- `tags` (List of String) Tags.
+
 
 <a id="nestedatt--slot_types"></a>
 ### Nested Schema for `slot_types`
@@ -100,6 +121,8 @@ resource "acxd_flow" "authenticate_staging" {
 Read-Only:
 
 - `ai_description` (String) The slot's AI description.
+- `examples` (List of String) Example values for the slot. Null when none.
 - `name` (String) Slot name the flow's nodes elicit into.
+- `regex` (String) The regular expression the captured value must match. Null when unset.
 - `sensitive` (Boolean) Whether the captured value is redacted in transcripts and logs.
 - `type` (String) Built-in slot type (e.g. `NLX.AlphaNumeric`, `NLX.Date`) or the name of a custom `acxd_slot_type`.

@@ -616,6 +616,15 @@ func flowAttrForcesReplace(t *testing.T, s schema.Schema, name string) bool {
 	case schema.ListNestedAttribute:
 		forced = listModifiersForceReplace(ctx, at.PlanModifiers, planmodifier.ListRequest{Path: p, Config: cfg, Plan: plan, State: state,
 			ConfigValue: value(after).(types.List), PlanValue: value(after).(types.List), StateValue: value(before).(types.List)})
+	case schema.SingleNestedAttribute:
+		req := planmodifier.ObjectRequest{Path: p, Config: cfg, Plan: plan, State: state,
+			ConfigValue: value(after).(types.Object), PlanValue: value(after).(types.Object), StateValue: value(before).(types.Object)}
+		for _, pm := range at.PlanModifiers {
+			resp := &planmodifier.ObjectResponse{PlanValue: req.PlanValue}
+			pm.PlanModifyObject(ctx, req, resp)
+			forced = forced || resp.RequiresReplace
+			req.PlanValue = resp.PlanValue
+		}
 	default:
 		t.Fatalf("acxd_flow.%s is a %T, which flowAttrForcesReplace cannot drive: teach it the kind, or the pin skips the attribute", name, a)
 	}
@@ -646,6 +655,8 @@ func replaceProbeValues(t *testing.T, name string, typ tftypes.Type) (before, af
 				vals[n] = tftypes.NewValue(at, "zzprobe"+suffix)
 			case at.Is(tftypes.Bool):
 				vals[n] = tftypes.NewValue(at, false)
+			case at.Is(tftypes.List{ElementType: tftypes.String}):
+				vals[n] = tftypes.NewValue(at, []tftypes.Value{tftypes.NewValue(tftypes.String, "zzprobe"+suffix)})
 			default:
 				t.Fatalf("%s.%s: no probe value for %s", name, n, at)
 			}
@@ -653,6 +664,8 @@ func replaceProbeValues(t *testing.T, name string, typ tftypes.Type) (before, af
 		return tftypes.NewValue(ot, vals)
 	}
 	switch tt := typ.(type) {
+	case tftypes.Object:
+		return object(tt, "A"), object(tt, "B")
 	case tftypes.List:
 		switch et := tt.ElementType.(type) {
 		case tftypes.Object:
