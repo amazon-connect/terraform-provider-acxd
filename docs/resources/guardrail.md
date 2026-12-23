@@ -123,8 +123,10 @@ Required:
 Optional:
 
 - `active` (Boolean) Whether this individual rule is evaluated. Set false to keep a rule in the guardrail without enforcing it; omitted entirely from the request when unset.
+- `analytics_tags` (List of String) Analytics tag labels on the rule itself (`tags` in the API, a list of `{ label }`), separate from `enforcement.tags`. `[]` clears them. Omitted, it keeps the current value of the rule with the same `name`, including one set in the console. Removing it from the configuration stops managing it; set it explicitly to change it.
 - `description` (String) Human description of this rule, max 100 characters.
 - `id` (String) Rule id (UUID). Server-assigned when omitted; pin it to keep references stable.
+- `state_modifications_json` (String) What the rule changes in the conversation state when it fires, as a JSON array (`stateModifications` in the API), for example `jsonencode([{ type = "context", name = "flagged", modification = "set", value = { type = "constant", value = true } }])`. `jsonencode([])` clears them. Omitted, it keeps the current value of the rule with the same `name`, including one set in the console. Removing it from the configuration stops managing it; set it explicitly to change it.
 
 <a id="nestedatt--rules--detection"></a>
 ### Nested Schema for `rules.detection`

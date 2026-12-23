@@ -21,6 +21,30 @@ Renaming or retyping an attribute breaks existing state and is a major-version c
 - Creating or replacing a flow no longer silently drops its slots' AI descriptions. A replacement of a flow whose slot
   has one that the configuration does not set is now refused at plan time, naming the slot.
 
+## [1.6.0] - 2026-12-22
+
+### Added
+
+- `acxd_slot_type` and its data source: `values[].skip_training`, `values[].skip_translation` and
+  `values[].choice_payload`. Omitted, each keeps the value the service holds for the entry with the same
+  `value`.
+- `acxd_guardrail`: `rules[].state_modifications_json` and `rules[].analytics_tags` (the rule's own `tags`).
+  Omitted, each keeps the value the service holds for the rule with the same `name`.
+- `acxd_modality`: `items_json`, the element schema of an array modality. Required when `type = "array"`.
+
+### Fixed
+
+- Updating a slot type no longer erases its values' `choicePayload`, `skipTraining` and `skipTranslation`
+  when they were set outside Terraform. The service replaces `values` as a whole, so the update now reads
+  what it holds first and carries over every field of each value the configuration does not set.
+- Updating a guardrail no longer erases its rules' `stateModifications` and `tags` when they were set
+  outside Terraform. Same cause and same fix, matched by rule name.
+- An array modality can be created and updated. The service requires `schema.items`, which the provider
+  had no way to send, so every update failed with `400 schema.items is required.`
+- `acxd_live_sync_script` step and variation `tags`, and `acxd_live_sync_script_deployment.analytics_tags`,
+  are sent as `{ label }` objects. They went out as plain strings, which the service refuses with
+  `400 steps[0].tags[0] must be an object.`
+
 ## [1.5.0] - 2026-12-20
 
 ### Added
