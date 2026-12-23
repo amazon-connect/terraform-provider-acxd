@@ -77,4 +77,16 @@ output "faq_type" {
 - `description` (String) Knowledge base description as stored, max 200 characters.
 - `llm_json` (String) LLM config as JSON: `{integrationType, integrationName, modelName, region}`.
 - `main_language_code` (String) Primary language the knowledge base answers in (e.g. `en-US`).
+- `response` (Attributes) How the knowledge base answers. Null when the service holds no response settings. (see [below for nested schema](#nestedatt--response))
 - `type` (String) static|dynamic|articles|custom|integration|documents.
+
+<a id="nestedatt--response"></a>
+### Nested Schema for `response`
+
+Read-Only:
+
+- `k` (Number) How many passages are retrieved for an answer (top-k).
+- `min_confidence_score` (Number) The confidence a passage needs to be used, 0 to 100.
+- `summarize` (Boolean) Whether the answer is a summary of the passages.
+- `temperature` (Number) Sampling temperature for the answer.
+- `top_p` (Number) Nucleus sampling (top-p) for the answer.

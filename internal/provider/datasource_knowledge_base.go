@@ -37,6 +37,8 @@ type knowledgeBaseDataSourceModel struct {
 	LLMJSON        types.String `tfsdk:"llm_json"`
 	MainLanguage   types.String `tfsdk:"main_language_code"`
 	CreationStatus types.String `tfsdk:"creation_status"`
+	// Response mirrors the resource's response settings.
+	Response types.Object `tfsdk:"response"`
 }
 
 func (d *knowledgeBaseDataSource) Metadata(_ context.Context, req datasource.MetadataRequest, resp *datasource.MetadataResponse) {
@@ -65,6 +67,17 @@ func (d *knowledgeBaseDataSource) Schema(_ context.Context, _ datasource.SchemaR
 			"llm_json":           schema.StringAttribute{Computed: true, MarkdownDescription: "LLM config as JSON: `{integrationType, integrationName, modelName, region}`."},
 			"main_language_code": schema.StringAttribute{Computed: true, MarkdownDescription: "Primary language the knowledge base answers in (e.g. `en-US`)."},
 			"creation_status":    schema.StringAttribute{Computed: true, MarkdownDescription: "Server-reported creation status; a KB may not be queryable until this completes."},
+			"response": schema.SingleNestedAttribute{
+				Computed:            true,
+				MarkdownDescription: "How the knowledge base answers. Null when the service holds no response settings.",
+				Attributes: map[string]schema.Attribute{
+					"k":                    schema.Int64Attribute{Computed: true, MarkdownDescription: "How many passages are retrieved for an answer (top-k)."},
+					"min_confidence_score": schema.Float64Attribute{Computed: true, MarkdownDescription: "The confidence a passage needs to be used, 0 to 100."},
+					"summarize":            schema.BoolAttribute{Computed: true, MarkdownDescription: "Whether the answer is a summary of the passages."},
+					"temperature":          schema.Float64Attribute{Computed: true, MarkdownDescription: "Sampling temperature for the answer."},
+					"top_p":                schema.Float64Attribute{Computed: true, MarkdownDescription: "Nucleus sampling (top-p) for the answer."},
+				},
+			},
 		},
 	}
 }
@@ -166,5 +179,6 @@ func (d *knowledgeBaseDataSource) Read(ctx context.Context, req datasource.ReadR
 	m.LLMJSON = dsJSONString(body, "llm")
 	m.MainLanguage = dsString(body, "mainLanguageCode")
 	m.CreationStatus = dsString(body, "creationStatus")
+	m.Response = kbResponseFromWire(body["response"])
 	resp.Diagnostics.Append(resp.State.Set(ctx, &m)...)
 }

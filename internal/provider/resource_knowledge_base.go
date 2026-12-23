@@ -52,6 +52,9 @@ type kbModel struct {
 	MainLanguageCode types.String `tfsdk:"main_language_code"`
 	LanguageCodes    types.List   `tfsdk:"language_codes"`
 
+	// Response is how the knowledge base answers (kb_response.go).
+	Response types.Object `tfsdk:"response"`
+
 	// Optional timeouts. Delete polls because the service reports its async in-progress state as a
 	// 400 OR a 409 that no generic retry policy will retry.
 	Timeouts *timeoutsDeleteModel `tfsdk:"timeouts"`
@@ -99,6 +102,7 @@ func (r *knowledgeBaseResource) Schema(_ context.Context, _ resource.SchemaReque
 				// that no apply can settle.
 				PlanModifiers: []planmodifier.String{jsonSemanticEquality{}},
 			},
+			"response": kbResponseSchema(),
 		},
 	}
 }
@@ -129,6 +133,9 @@ func (m *kbModel) body() (map[string]any, error) {
 			return nil, fmt.Errorf("llm_json is not valid JSON: %w", err)
 		}
 		out["llm"] = llm
+	}
+	if r := kbResponseToWire(m.Response); r != nil {
+		out["response"] = r
 	}
 	return out, nil
 }
@@ -165,6 +172,7 @@ func (r *knowledgeBaseResource) Create(ctx context.Context, req resource.CreateR
 		m.MainLanguageCode = types.StringNull()
 	}
 	m.LanguageCodes = resolveServerList(m.LanguageCodes, res.Body["languageCodes"])
+	m.Response = kbResponseResolve(m.Response, res.Body["response"])
 	m.WorkspaceID = resolveWorkspaceID(c, m.WorkspaceID)
 	resp.Diagnostics.Append(resp.State.Set(ctx, &m)...)
 }
@@ -226,6 +234,7 @@ func (r *knowledgeBaseResource) Read(ctx context.Context, req resource.ReadReque
 		// config cannot produce → a permanent diff.
 		m.LLMJSON = refreshDeclaredJSON(m.LLMJSON, res.Body["llm"])
 	}
+	m.Response = kbResponseFromWire(res.Body["response"])
 	m.WorkspaceID = resolveWorkspaceID(c, m.WorkspaceID)
 	resp.Diagnostics.Append(resp.State.Set(ctx, &m)...)
 }
@@ -277,6 +286,11 @@ func (r *knowledgeBaseResource) Update(ctx context.Context, req resource.UpdateR
 		}
 		m.LanguageCodes = resolveServerList(m.LanguageCodes, res.Body["languageCodes"])
 	}
+	var served any
+	if res != nil {
+		served = res.Body["response"]
+	}
+	m.Response = kbResponseResolve(m.Response, served)
 	m.WorkspaceID = resolveWorkspaceID(c, m.WorkspaceID)
 	resp.Diagnostics.Append(resp.State.Set(ctx, &m)...)
 }
