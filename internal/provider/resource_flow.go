@@ -59,6 +59,8 @@ type slotTypeModel struct {
 	Name      types.String `tfsdk:"name"`
 	Type      types.String `tfsdk:"type"`
 	Sensitive types.Bool   `tfsdk:"sensitive"`
+	// AIDescription is what a generative journey reads to know what to capture into the slot.
+	AIDescription types.String `tfsdk:"ai_description"`
 }
 
 type flowModel struct {
@@ -101,7 +103,7 @@ func (r *flowResource) Metadata(_ context.Context, req resource.MetadataRequest,
 func (r *flowResource) Schema(_ context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
 	resp.Schema = schema.Schema{
 		MarkdownDescription: "An ACXD flow. `description`, `ai_description`, `untrained`, `main_language_code` and `language_codes` are changed in place by a `PATCH`; `nodes_json` and `slot_types` force replacement, because sending nodes corrupts the build-time conversation tree, and `flow_id` and `workspace_id` force it because they identify the flow. " +
-			"A replacement creates the new flow from this configuration alone, so a plan that would replace a flow and reset a value this configuration does not set (its AI description, languages beyond the main one, `untrained`, `main_language_code`, or a slot's `sensitive`) fails and prints the lines to add. " +
+			"A replacement creates the new flow from this configuration alone, so a plan that would replace a flow and reset a value this configuration does not set (its AI description, languages beyond the main one, `untrained`, `main_language_code`, or a slot's `sensitive` or `ai_description`) fails and prints the lines to add. " +
 			"`terraform apply -replace`, a `replace_triggered_by` trigger and a tainted flow bypass that check, because Terraform forces those replacements without a change the provider can see, and their plan shows each reset instead. A trigger repeats its replacement on every change, auto-approved runs included, so declare `ai_description` and `language_codes` on any flow that uses `replace_triggered_by`. " +
 			"`create_before_destroy` works only for a replacement that also changes `flow_id` or `workspace_id`: otherwise the new flow needs the id the old one still holds, so its create is refused with `Flow \"<id>\" already exists` and the old flow is left in place. That includes a flow that inherits `create_before_destroy`: Terraform applies it to every resource that a resource setting it depends on, such as the flows an `acxd_application` with it lists. " +
 			"A `user_input`, `user_choice` or `intent_capture` node waits for the customer only when none of its edges match: an edge with no conditions is followed at once, so the node never waits, and a plan warns about one. " +
@@ -206,6 +208,18 @@ func (r *flowResource) Schema(_ context.Context, _ resource.SchemaRequest, resp 
 							MarkdownDescription: "Slot name the flow's nodes elicit into; a `user_choice` node can only elicit a slot declared here. Alphabetic only, 3–30 chars.",
 						},
 						"type": schema.StringAttribute{Required: true, MarkdownDescription: "e.g. NLX.AlphaNumeric, NLX.Date, or a custom slot-type name (name==type)."},
+						"ai_description": schema.StringAttribute{
+							Optional: true,
+							Computed: true,
+							// Matched by slot NAME, not list position, so reordering the list cannot
+							// hand one slot another's text.
+							PlanModifiers: []planmodifier.String{slotAIDescriptionFromState{}},
+							MarkdownDescription: "The slot's AI description, which a generative journey reads to know what to capture. " +
+								"Filled in by `terraform import`. Omit it to keep the current value of the slot with the same name; " +
+								"`\"\"` creates the slot without one. A replacement creates the new flow from configuration alone, " +
+								"so a plan that would replace a flow with a slot description this configuration does not set fails " +
+								"and names the slot.",
+						},
 						"sensitive": schema.BoolAttribute{
 							Optional: true,
 							Computed: true,
@@ -269,12 +283,14 @@ func (m *flowModel) body() (map[string]any, error) {
 		if isKnown(s.Sensitive) {
 			sensitive = s.Sensitive.ValueBool()
 		}
-		slots = append(slots, map[string]any{
+		slot := map[string]any{
 			"name":      s.Name.ValueString(),
 			"type":      s.Type.ValueString(),
 			"sensitive": sensitive,
 			"examples":  []any{},
-		})
+		}
+		putIfSet(slot, "aiDescription", s.AIDescription)
+		slots = append(slots, slot)
 	}
 	codes := m.languageCodesToSend()
 	languageCodes := make([]any, 0, len(codes))
@@ -364,9 +380,10 @@ func (m *flowModel) refreshSlotTypes(body map[string]any) {
 		typ, _ := sm["type"].(string)
 		sens, _ := sm["sensitive"].(bool)
 		out = append(out, slotTypeModel{
-			Name:      types.StringValue(name),
-			Type:      types.StringValue(typ),
-			Sensitive: types.BoolValue(sens),
+			AIDescription: refreshSlotAIDescription(slotAIDescription(m.SlotTypes, name), sm["aiDescription"]),
+			Name:          types.StringValue(name),
+			Type:          types.StringValue(typ),
+			Sensitive:     types.BoolValue(sens),
 		})
 	}
 	if len(out) == 0 {
@@ -374,6 +391,53 @@ func (m *flowModel) refreshSlotTypes(body map[string]any) {
 		return
 	}
 	m.SlotTypes = out
+}
+
+// slotAIDescription returns the named slot's ai_description, or null.
+func slotAIDescription(slots []slotTypeModel, name string) types.String {
+	for _, s := range slots {
+		if s.Name.ValueString() == name {
+			return s.AIDescription
+		}
+	}
+	return types.StringNull()
+}
+
+// refreshSlotAIDescription settles a slot's ai_description from a flow record. Unset at the service
+// reads as null, except that a configured "" already means unset and is kept.
+func refreshSlotAIDescription(prior types.String, v any) types.String {
+	if s, ok := v.(string); ok && s != "" {
+		return types.StringValue(s)
+	}
+	if isKnown(prior) && prior.ValueString() == "" {
+		return prior
+	}
+	return types.StringNull()
+}
+
+// slotAIDescriptionFromState plans an omitted slot description as the value the slot of the same
+// name holds now. Without it the attribute is unknown inside a known list whenever anything else in
+// the resource changes, which listRequiresReplace reads as a change to slot_types.
+type slotAIDescriptionFromState struct{}
+
+func (slotAIDescriptionFromState) Description(context.Context) string {
+	return "Keeps the description of the slot with the same name."
+}
+
+func (m slotAIDescriptionFromState) MarkdownDescription(ctx context.Context) string {
+	return m.Description(ctx)
+}
+
+func (slotAIDescriptionFromState) PlanModifyString(ctx context.Context, req planmodifier.StringRequest, resp *planmodifier.StringResponse) {
+	if req.State.Raw.IsNull() || !req.ConfigValue.IsNull() {
+		return // create, or the configuration says
+	}
+	var name types.String
+	resp.Diagnostics.Append(req.Plan.GetAttribute(ctx, req.Path.ParentPath().AtName("name"), &name)...)
+	if resp.Diagnostics.HasError() || !isKnown(name) {
+		return
+	}
+	resp.PlanValue = slotAIDescription(flowSlots(ctx, req.State), name.ValueString())
 }
 
 // refreshAIDescription settles ai_description from a flow record.
@@ -688,6 +752,9 @@ func (r *flowResource) applyComputed(m *flowModel) {
 		m.LanguageCodes = types.ListNull(types.StringType)
 	}
 	for i := range m.SlotTypes {
+		if m.SlotTypes[i].AIDescription.IsUnknown() {
+			m.SlotTypes[i].AIDescription = types.StringNull()
+		}
 		if m.SlotTypes[i].Sensitive.IsNull() || m.SlotTypes[i].Sensitive.IsUnknown() {
 			m.SlotTypes[i].Sensitive = types.BoolValue(flowDefaultSensitive)
 		}

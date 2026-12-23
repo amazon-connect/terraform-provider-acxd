@@ -194,6 +194,8 @@ type flowDSSlotTypeModel struct {
 	Name      types.String `tfsdk:"name"`
 	Type      types.String `tfsdk:"type"`
 	Sensitive types.Bool   `tfsdk:"sensitive"`
+	// AIDescription mirrors the resource's slot_types[].ai_description.
+	AIDescription types.String `tfsdk:"ai_description"`
 }
 
 type flowDataSourceModel struct {
@@ -239,9 +241,10 @@ func (d *flowDataSource) Schema(_ context.Context, _ datasource.SchemaRequest, r
 				MarkdownDescription: "Flow-level slot declarations, required for `user_choice` elicitation.",
 				NestedObject: schema.NestedAttributeObject{
 					Attributes: map[string]schema.Attribute{
-						"name":      schema.StringAttribute{Computed: true, MarkdownDescription: "Slot name the flow's nodes elicit into."},
-						"type":      schema.StringAttribute{Computed: true, MarkdownDescription: "Built-in slot type (e.g. `NLX.AlphaNumeric`, `NLX.Date`) or the name of a custom `acxd_slot_type`."},
-						"sensitive": schema.BoolAttribute{Computed: true, MarkdownDescription: "Whether the captured value is redacted in transcripts and logs."},
+						"name":           schema.StringAttribute{Computed: true, MarkdownDescription: "Slot name the flow's nodes elicit into."},
+						"type":           schema.StringAttribute{Computed: true, MarkdownDescription: "Built-in slot type (e.g. `NLX.AlphaNumeric`, `NLX.Date`) or the name of a custom `acxd_slot_type`."},
+						"ai_description": schema.StringAttribute{Computed: true, MarkdownDescription: "The slot's AI description."},
+						"sensitive":      schema.BoolAttribute{Computed: true, MarkdownDescription: "Whether the captured value is redacted in transcripts and logs."},
 					},
 				},
 			},
@@ -292,9 +295,10 @@ func (d *flowDataSource) Read(ctx context.Context, req datasource.ReadRequest, r
 			}
 			sens, _ := sm["sensitive"].(bool)
 			m.SlotTypes = append(m.SlotTypes, flowDSSlotTypeModel{
-				Name:      dsString(sm, "name"),
-				Type:      dsString(sm, "type"),
-				Sensitive: types.BoolValue(sens),
+				Name:          dsString(sm, "name"),
+				Type:          dsString(sm, "type"),
+				Sensitive:     types.BoolValue(sens),
+				AIDescription: dsString(sm, "aiDescription"),
 			})
 		}
 	}

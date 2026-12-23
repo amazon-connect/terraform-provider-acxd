@@ -16,6 +16,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
 	"github.com/hashicorp/terraform-plugin-testing/knownvalue"
 	"github.com/hashicorp/terraform-plugin-testing/plancheck"
@@ -606,4 +607,68 @@ import {
 			},
 		}},
 	})
+}
+
+// A slot's AI description is sent on create, survives an unrelated in-place edit when the
+// configuration omits it, and cannot be lost by a silent replacement.
+func TestFlowSlotAIDescription_EndToEnd(t *testing.T) {
+	requireTerraformBinary(t)
+	shortenFlowRecheck(t)
+	fake := newFakeFlows()
+	srv := httptest.NewServer(fake)
+	defer srv.Close()
+	declared := `
+  slot_types = [{ name = "customerId", type = "NLX.AlphaNumeric", ai_description = "The customer ID." }]`
+	omitted := `
+  slot_types = [{ name = "customerId", type = "NLX.AlphaNumeric" }]`
+	storedDescription := func(want string) resource.TestCheckFunc {
+		return func(*terraform.State) error {
+			rec, ok := fake.stored(flowCreateTestID)
+			if !ok {
+				return fmt.Errorf("no flow")
+			}
+			slot := rec["slotTypes"].([]any)[0].(map[string]any)
+			if slot["aiDescription"] != want {
+				return fmt.Errorf("slot aiDescription = %#v, want %q", slot["aiDescription"], want)
+			}
+			return nil
+		}
+	}
+
+	resource.UnitTest(t, resource.TestCase{
+		ProtoV6ProviderFactories: testAccProtoV6ProviderFactories,
+		Steps: []resource.TestStep{
+			{Config: flowE2EConfig(srv.URL, flowCreateTestID, e2eNodes, declared), Check: storedDescription("The customer ID.")},
+			{Config: flowE2EConfig(srv.URL, flowCreateTestID, e2eNodes, omitted), PlanOnly: true},
+			{
+				Config: flowE2EConfig(srv.URL, flowCreateTestID, e2eNodes, `
+  description = "after"`+omitted),
+				ConfigPlanChecks: resource.ConfigPlanChecks{PreApply: []plancheck.PlanCheck{
+					plancheck.ExpectResourceAction("acxd_flow.t", plancheck.ResourceActionUpdate),
+				}},
+			},
+			{
+				Config:      flowE2EConfig(srv.URL, flowCreateTestID, e2eNodesEdited, omitted),
+				ExpectError: regexp.MustCompile(`(?s)Replacing\s+flow\s+"zzprobeFlow"\s+would\s+reset.*ai_description`),
+			},
+			{Config: flowE2EConfig(srv.URL, flowCreateTestID, e2eNodesEdited, declared), Check: storedDescription("The customer ID.")},
+		},
+	})
+}
+
+// Omitted descriptions follow the slot's name, not its position in the list.
+func TestFlowSlotAIDescriptionFollowsName(t *testing.T) {
+	slots := []slotTypeModel{
+		{Name: types.StringValue("firstName"), AIDescription: types.StringValue("first")},
+		{Name: types.StringValue("lastName"), AIDescription: types.StringValue("last")},
+	}
+	if got := slotAIDescription(slots, "lastName").ValueString(); got != "last" {
+		t.Errorf("lastName = %q", got)
+	}
+	if !slotAIDescription(slots, "other").IsNull() {
+		t.Error("an unknown slot name must give null")
+	}
+	if got := refreshSlotAIDescription(types.StringValue(""), nil); !got.Equal(types.StringValue("")) {
+		t.Errorf("a configured empty description must be kept, got %v", got)
+	}
 }

@@ -99,6 +99,7 @@ resource "acxd_flow" "authenticate_staging" {
 
 Read-Only:
 
+- `ai_description` (String) The slot's AI description.
 - `name` (String) Slot name the flow's nodes elicit into.
 - `sensitive` (Boolean) Whether the captured value is redacted in transcripts and logs.
 - `type` (String) Built-in slot type (e.g. `NLX.AlphaNumeric`, `NLX.Date`) or the name of a custom `acxd_slot_type`.
