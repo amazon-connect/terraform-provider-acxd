@@ -11,6 +11,14 @@ Renaming or retyping an attribute breaks existing state and is a major-version c
 
 ## [Unreleased]
 
+## [1.7.1] - 2026-12-23
+
+### Fixed
+
+- `acxd_flow.metadata = {}` clears the flow's folder path and tags. It used to send an empty object, which the
+  service ignores, so nothing was cleared and every plan showed the same change. A declared `metadata` now sends
+  both fields, so one it leaves out is cleared too.
+
 ## [1.7.0] - 2026-12-23
 
 ### Added

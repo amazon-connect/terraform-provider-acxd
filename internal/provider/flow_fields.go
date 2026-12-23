@@ -76,7 +76,9 @@ func flowMetadataFromWire(prior types.Object, v any) types.Object {
 	case isKnown(priorTags) && len(priorTags.Elements()) == 0:
 		outTags = priorTags
 	}
-	if outPath.IsNull() && outTags.IsNull() && !isKnown(prior) {
+	// No metadata at all reads as null. Metadata the service returns emptied, as a clear leaves it
+	// (`{"path":"","tags":[]}`), reads as {}, so `metadata = {}` imports and refreshes clean.
+	if outPath.IsNull() && outTags.IsNull() && !isKnown(prior) && m == nil {
 		return types.ObjectNull(flowMetadataAttrTypes)
 	}
 	return types.ObjectValueMust(flowMetadataAttrTypes, map[string]attr.Value{"path": outPath, "tags": outTags})
@@ -90,12 +92,16 @@ func stringValues(in []types.String) []attr.Value {
 	return out
 }
 
-// flowMetadataToWire is `metadata` as the API takes it, or nil when there is nothing to send.
+// flowMetadataToWire is `metadata` as the API takes it, or nil when the configuration does not set it.
+//
+// Both keys are always sent. The service ignores a PATCH of `metadata: {}` or `null` and keeps what it
+// holds, but `{ "path": "", "tags": [] }` clears it (measured live 2026-12-23). So a declared object
+// is authoritative for both fields: one it leaves out is sent empty, and `metadata = {}` clears.
 func flowMetadataToWire(o types.Object) map[string]any {
 	if !isKnown(o) {
 		return nil
 	}
-	out := map[string]any{}
+	out := map[string]any{"path": "", "tags": []any{}}
 	if s, ok := o.Attributes()["path"].(types.String); ok && isKnown(s) {
 		out["path"] = s.ValueString()
 	}
@@ -218,7 +224,7 @@ func slotByName(slots []slotTypeModel, name string) (slotTypeModel, bool) {
 // carries it over.
 func flowFieldResets(ctx context.Context, cfg, state flowAttrReader, d *diag.Diagnostics) (resets, keeps []string) {
 	if cfgMeta, stMeta := flowObject(ctx, cfg, "metadata", d), flowObject(ctx, state, "metadata", d); cfgMeta.IsNull() && isKnown(stMeta) {
-		if w := flowMetadataToWire(stMeta); len(w) > 0 && (w["path"] != "" || len(asSlice(w["tags"])) > 0) {
+		if w := flowMetadataToWire(stMeta); w["path"] != "" || len(asSlice(w["tags"])) > 0 {
 			line := hclFlowMetadata(stMeta)
 			resets = append(resets, "metadata: "+line+" becomes none")
 			keeps = append(keeps, "metadata = "+line)
