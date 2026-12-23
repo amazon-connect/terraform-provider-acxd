@@ -45,6 +45,7 @@ resource "acxd_knowledge_base" "support" {
 - `language_codes` (List of String) Languages this knowledge base serves, e.g. `["en-US"]`. Needed for publication, as above. Server-defaulted, so it reads back populated.
 - `llm_json` (String) LLM config JSON: {integrationType, integrationName, modelName, region}. Refreshed on read for the keys you declare, so console edits show up in `terraform plan`.
 - `main_language_code` (String) Primary language, e.g. `en-US`. **Set this if you publish the knowledge base**: publication requires a language, and a missing one surfaces only as an asynchronous `status: failed`. Server-defaulted, so it reads back populated.
+- `response` (Attributes) How the knowledge base answers (`response` in the API). Changed in place, refreshed on read and filled in by `terraform import`. Omit it, or any field in it, to keep the current value; a field set in the console is kept too. The API cannot clear these settings in place, so removing `response` from the configuration leaves them as they are. A replacement (a `type` or `workspace_id` change) creates the knowledge base from configuration alone, so declare the fields you rely on. (see [below for nested schema](#nestedatt--response))
 - `timeouts` (Attributes) Operation timeouts. Default for `delete` is 3m. (see [below for nested schema](#nestedatt--timeouts))
 - `workspace_id` (String) Workspace this resource lives in, sent as `x-workspace-id`. Defaults to the provider's `workspace_id`; set it here to place this resource in a different workspace, which is how one configuration can span several — including a workspace created by `acxd_workspace` **in the same apply**.
 
@@ -53,6 +54,18 @@ resource "acxd_knowledge_base" "support" {
 ### Read-Only
 
 - `id` (String) Server-assigned KB UUID.
+
+<a id="nestedatt--response"></a>
+### Nested Schema for `response`
+
+Optional:
+
+- `k` (Number) How many passages are retrieved for an answer (top-k). Omitted, it keeps the knowledge base's current value.
+- `min_confidence_score` (Number) The confidence a passage needs to be used, 0 to 100. The service default is 10. Omitted, it keeps the knowledge base's current value.
+- `summarize` (Boolean) Whether the answer is a summary of the passages. Omitted, it keeps the knowledge base's current value.
+- `temperature` (Number) Sampling temperature for the answer. Omitted, it keeps the knowledge base's current value.
+- `top_p` (Number) Nucleus sampling (top-p) for the answer. Omitted, it keeps the knowledge base's current value.
+
 
 <a id="nestedatt--timeouts"></a>
 ### Nested Schema for `timeouts`

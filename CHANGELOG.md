@@ -11,6 +11,16 @@ Renaming or retyping an attribute breaks existing state and is a major-version c
 
 ## [Unreleased]
 
+## [1.8.0] - 2026-12-23
+
+### Added
+
+- `acxd_knowledge_base` and its data source: `response`, how the knowledge base answers: `k` (how many passages
+  are retrieved, top-k), `min_confidence_score`, `summarize`, `temperature` and `top_p`. Changed in place and
+  refreshed on read. Omitted, each field keeps the knowledge base's current value: the provider sends every
+  field it knows, because the service resets `minConfidenceScore` to 10 when an update leaves it out. The API
+  cannot clear these settings in place.
+
 ## [1.7.1] - 2026-12-23
 
 ### Fixed
