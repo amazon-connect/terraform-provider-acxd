@@ -9,6 +9,7 @@ import (
 	"fmt"
 
 	"github.com/amazon-connect/terraform-provider-acxd/internal/client"
+	"github.com/hashicorp/terraform-plugin-framework/attr"
 	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
@@ -64,7 +65,16 @@ type guardrailRuleModel struct {
 	Active      types.Bool            `tfsdk:"active"`
 	Detection   *guardrailDetection   `tfsdk:"detection"`
 	Enforcement *guardrailEnforcement `tfsdk:"enforcement"`
+	// Both Optional+Computed and keyed on the rule's name: omitted, each keeps what the service holds
+	// for the rule of the same name. The service replaces `rules` wholesale on update, so an update
+	// that left them out used to erase them (stateModifications measured live 2026-12-22).
+	StateModificationsJSON types.String `tfsdk:"state_modifications_json"`
+	AnalyticsTags          types.List   `tfsdk:"analytics_tags"`
 }
+
+// guardrailRuleInputFields is GuardrailRuleInput in the public SDK model: what a write accepts for one
+// rule. A parity test against the public SDK model pins it.
+var guardrailRuleInputFields = []string{"id", "name", "detection", "enforcement", "description", "active", "stateModifications", "tags"}
 
 type guardrailDetection struct {
 	Method    types.String   `tfsdk:"method"`
@@ -147,6 +157,24 @@ func (r *guardrailResource) Schema(_ context.Context, _ resource.SchemaRequest, 
 						"active": schema.BoolAttribute{
 							Optional:            true,
 							MarkdownDescription: "Whether this individual rule is evaluated. Set false to keep a rule in the guardrail without enforcing it; omitted entirely from the request when unset.",
+						},
+						"state_modifications_json": schema.StringAttribute{
+							Optional: true,
+							Computed: true,
+							MarkdownDescription: "What the rule changes in the conversation state when it fires, as a JSON array " +
+								"(`stateModifications` in the API), for example " +
+								"`jsonencode([{ type = \"context\", name = \"flagged\", modification = \"set\", value = { type = \"constant\", value = true } }])`. " +
+								"`jsonencode([])` clears them. " + guardrailRuleKeepNote,
+							PlanModifiers: []planmodifier.String{keepStringByKey{key: "name"}, jsonSemanticEquality{}},
+							Validators:    []validator.String{jsonArrayString{}},
+						},
+						"analytics_tags": schema.ListAttribute{
+							Optional:    true,
+							Computed:    true,
+							ElementType: types.StringType,
+							MarkdownDescription: "Analytics tag labels on the rule itself (`tags` in the API, a list of `{ label }`), " +
+								"separate from `enforcement.tags`. `[]` clears them. " + guardrailRuleKeepNote,
+							PlanModifiers: []planmodifier.List{keepListByKey{key: "name"}},
 						},
 						"detection": schema.SingleNestedAttribute{
 							Required:            true,
@@ -293,6 +321,10 @@ func (r *guardrailResource) ValidateConfig(ctx context.Context, req resource.Val
 	}
 }
 
+// guardrailRuleKeepNote is the shared omit-keeps sentence for a rule's optional fields.
+const guardrailRuleKeepNote = "Omitted, it keeps the current value of the rule with the same `name`, including one set in the " +
+	"console. Removing it from the configuration stops managing it; set it explicitly to change it."
+
 func (m *guardrailModel) body() (map[string]any, error) {
 	rules := make([]any, 0, len(m.Rules))
 	for _, rule := range m.Rules {
@@ -342,6 +374,22 @@ func (m *guardrailModel) body() (map[string]any, error) {
 				enf["behavior"] = b
 			}
 			out["enforcement"] = enf
+		}
+		if sm, ok := knownString(rule.StateModificationsJSON); ok && sm != "" {
+			var v any
+			if err := json.Unmarshal([]byte(sm), &v); err != nil {
+				return nil, fmt.Errorf("rule %q: state_modifications_json is not valid JSON: %w", rule.Name.ValueString(), err)
+			}
+			out["stateModifications"] = v
+		}
+		if isKnownSet(rule.AnalyticsTags) {
+			labels := make([]any, 0, len(rule.AnalyticsTags.Elements()))
+			for _, e := range rule.AnalyticsTags.Elements() {
+				if sv, ok := e.(types.String); ok && isKnown(sv) {
+					labels = append(labels, map[string]any{"label": sv.ValueString()})
+				}
+			}
+			out["tags"] = labels
 		}
 		rules = append(rules, out)
 	}
@@ -554,9 +602,28 @@ func hydrateGuardrailRules(raw []any) []guardrailRuleModel {
 				BehaviorJSON: dsJSONString(e, "behavior"),
 			}
 		}
+		one.StateModificationsJSON = dsJSONString(rm, "stateModifications")
+		one.AnalyticsTags = ruleTagLabels(rm["tags"])
 		out = append(out, one)
 	}
 	return out
+}
+
+// ruleTagLabels converts a rule's wire `tags` ([{label}]) to its labels, or null when absent.
+func ruleTagLabels(v any) types.List {
+	raw, ok := v.([]any)
+	if !ok {
+		return types.ListNull(types.StringType)
+	}
+	vals := make([]attr.Value, 0, len(raw))
+	for _, e := range raw {
+		if m, ok := e.(map[string]any); ok {
+			if l, ok := m["label"].(string); ok {
+				vals = append(vals, types.StringValue(l))
+			}
+		}
+	}
+	return types.ListValueMust(types.StringType, vals)
 }
 
 // stringsFromAny converts a wire string list, returning nil when absent so an omitted list stays
@@ -598,6 +665,20 @@ func (r *guardrailResource) Update(ctx context.Context, req resource.UpdateReque
 	if id == "" {
 		id = m.Name.ValueString()
 	}
+	// The service replaces `rules` wholesale, so read what it holds first and carry over the fields of
+	// each rule this provider does not model. `description` is left out on purpose to clear it, so it
+	// is never carried over. A failed read fails the update rather than risk erasing them.
+	held, err := currentGuardrail(ctx, c, id, prior.Name.ValueString())
+	if err != nil {
+		resp.Diagnostics.AddError("Update guardrail failed",
+			"Could not read the guardrail before updating it, and an update without that read would erase "+
+				"rule fields this provider does not manage. "+err.Error())
+		return
+	}
+	if heldRules, ok := held["rules"].([]any); ok {
+		out, _ := body["rules"].([]any)
+		keepUnmodeledKeys(out, heldRules, "name", guardrailRuleInputFields, "description")
+	}
 	res, err := c.Do(ctx, "PATCH", "/sdk/guardrails/"+id, body)
 	if err != nil {
 		resp.Diagnostics.AddError("Update guardrail failed", err.Error())
@@ -609,6 +690,26 @@ func (r *guardrailResource) Update(ctx context.Context, req resource.UpdateReque
 	}
 	m.WorkspaceID = resolveWorkspaceID(c, m.WorkspaceID)
 	resp.Diagnostics.Append(resp.State.Set(ctx, &m)...)
+}
+
+// currentGuardrail reads the guardrail an update is about to replace, through the same LIST fallback
+// Read uses where the GET-by-id route is refused.
+func currentGuardrail(ctx context.Context, c *client.Client, id, name string) (map[string]any, error) {
+	res, err := c.Do(ctx, "GET", "/sdk/guardrails/"+id, nil)
+	if err == nil {
+		return res.Body, nil
+	}
+	if res != nil && (res.Status == 400 || res.Status == 403 || res.Status == 405) {
+		lr := listFindErr(ctx, c, "/sdk/guardrails", "name", name)
+		if lr.found == existsYes {
+			return lr.item, nil
+		}
+		if lr.err != nil {
+			return nil, lr.err
+		}
+		return nil, fmt.Errorf("guardrail %q not found in the guardrail list", name)
+	}
+	return nil, err
 }
 
 func (r *guardrailResource) Delete(ctx context.Context, req resource.DeleteRequest, resp *resource.DeleteResponse) {
@@ -632,6 +733,24 @@ func (r *guardrailResource) ImportState(ctx context.Context, req resource.Import
 // flatBehaviorJSON rejects the wrapped shape `{ modifyBehavior = { … } }` that versions up to 1.1.0
 // documented. The service answers it with a 400 that names a missing field rather than the wrapper,
 // so say what to write instead. Anything else is left to the service, which knows the rules per action.
+// jsonArrayString accepts a JSON array and nothing else. Null and unknown pass.
+type jsonArrayString struct{}
+
+func (jsonArrayString) Description(context.Context) string { return "must be a JSON array" }
+
+func (v jsonArrayString) MarkdownDescription(ctx context.Context) string { return v.Description(ctx) }
+
+func (jsonArrayString) ValidateString(_ context.Context, req validator.StringRequest, resp *validator.StringResponse) {
+	if req.ConfigValue.IsNull() || req.ConfigValue.IsUnknown() {
+		return
+	}
+	var arr []any
+	if err := json.Unmarshal([]byte(req.ConfigValue.ValueString()), &arr); err != nil {
+		resp.Diagnostics.AddAttributeError(req.Path, "Not a JSON array",
+			"Expected a JSON array, for example jsonencode([...]): "+err.Error())
+	}
+}
+
 type flatBehaviorJSON struct{}
 
 func (flatBehaviorJSON) Description(context.Context) string {

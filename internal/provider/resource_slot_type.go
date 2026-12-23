@@ -33,7 +33,17 @@ type slotValueModel struct {
 	Value    types.String   `tfsdk:"value"`
 	ValueID  types.String   `tfsdk:"value_id"`
 	Synonyms []types.String `tfsdk:"synonyms"`
+	// The three below are Optional+Computed and keyed on `value`: omitted, each keeps what the service
+	// holds for the value of the same name. The service replaces `values` wholesale on update, so an
+	// update that left them out used to erase them (measured live 2026-12-22).
+	SkipTraining    types.Bool   `tfsdk:"skip_training"`
+	SkipTranslation types.Bool   `tfsdk:"skip_translation"`
+	ChoicePayload   types.String `tfsdk:"choice_payload"`
 }
+
+// slotValueInputFields is SlotTypeValue in the public SDK model: what a write accepts for one value.
+// A parity test against the public SDK model pins it.
+var slotValueInputFields = []string{"value", "valueId", "synonyms", "skipTraining", "skipTranslation", "translated", "choicePayload"}
 
 type slotTypeModelRes struct {
 	ID          types.String     `tfsdk:"id"`
@@ -101,6 +111,25 @@ func (r *slotTypeResource) Schema(_ context.Context, _ resource.SchemaRequest, r
 							ElementType:         types.StringType,
 							MarkdownDescription: "Alternative phrasings that resolve to `value`. Omitting the list and declaring `[]` are equivalent, and a refresh keeps whichever form the config used.",
 						},
+						"skip_training": schema.BoolAttribute{
+							Optional:            true,
+							Computed:            true,
+							PlanModifiers:       []planmodifier.Bool{keepBoolByKey{key: "value"}},
+							MarkdownDescription: "Leave this value out of NLU training. " + slotValueKeepNote,
+						},
+						"skip_translation": schema.BoolAttribute{
+							Optional:            true,
+							Computed:            true,
+							PlanModifiers:       []planmodifier.Bool{keepBoolByKey{key: "value"}},
+							MarkdownDescription: "Leave this value out of translation. " + slotValueKeepNote,
+						},
+						"choice_payload": schema.StringAttribute{
+							Optional:            true,
+							Computed:            true,
+							Validators:          []validator.String{stringMaxLen(200)},
+							PlanModifiers:       []planmodifier.String{keepStringByKey{key: "value"}},
+							MarkdownDescription: "Payload returned when a customer picks this value from a choice list, max 200 characters. `\"\"` sends an empty payload. " + slotValueKeepNote,
+						},
 					},
 				},
 			},
@@ -115,6 +144,11 @@ func (r *slotTypeResource) Configure(_ context.Context, req resource.ConfigureRe
 	r.c = req.ProviderData.(*client.Client)
 }
 
+// slotValueKeepNote is the shared omit-keeps sentence for a value's optional fields.
+const slotValueKeepNote = "Omitted, it keeps the current value of the entry with the same `value`, including one set in the " +
+	"console, and a refresh adopts the service's value. Removing it from the configuration stops managing it; " +
+	"set it explicitly to change it."
+
 func (m *slotTypeModelRes) body() map[string]any {
 	vals := make([]any, 0, len(m.Values))
 	for _, v := range m.Values {
@@ -127,6 +161,11 @@ func (m *slotTypeModelRes) body() map[string]any {
 			syns = append(syns, s.ValueString())
 		}
 		entry["synonyms"] = syns
+		putBoolIfSet(entry, "skipTraining", v.SkipTraining)
+		putBoolIfSet(entry, "skipTranslation", v.SkipTranslation)
+		if s, ok := knownString(v.ChoicePayload); ok {
+			entry["choicePayload"] = s
+		}
 		vals = append(vals, entry)
 	}
 	out := map[string]any{"slotTypeId": m.SlotTypeID.ValueString(), "values": vals}
@@ -285,9 +324,12 @@ func (r *slotTypeResource) hydrate(m *slotTypeModelRes, body map[string]any) {
 func mergeSlotValue(prior slotValueModel, vm map[string]any) slotValueModel {
 	val, _ := vm["value"].(string)
 	out := slotValueModel{
-		Value:    types.StringValue(val),
-		ValueID:  types.StringNull(),
-		Synonyms: prior.Synonyms,
+		Value:           types.StringValue(val),
+		ValueID:         types.StringNull(),
+		Synonyms:        prior.Synonyms,
+		SkipTraining:    refreshKeyedBool(prior.SkipTraining, vm["skipTraining"]),
+		SkipTranslation: refreshKeyedBool(prior.SkipTranslation, vm["skipTranslation"]),
+		ChoicePayload:   refreshKeyedString(prior.ChoicePayload, vm["choicePayload"]),
 	}
 	// Only a pinned value_id is refreshed; see hydrate's note.
 	if !prior.ValueID.IsNull() && prior.ValueID.ValueString() != "" {
@@ -311,6 +353,30 @@ func mergeSlotValue(prior slotValueModel, vm map[string]any) slotValueModel {
 	return out
 }
 
+// refreshKeyedBool adopts the service's value for an Optional+Computed bool. An absent key reads as
+// unset, except that a prior false is kept: false and unset mean the same thing to the service, and
+// flipping between them would be a diff no apply settles.
+func refreshKeyedBool(prior types.Bool, v any) types.Bool {
+	if b, ok := v.(bool); ok {
+		return types.BoolValue(b)
+	}
+	if isKnown(prior) && !prior.ValueBool() {
+		return prior
+	}
+	return types.BoolNull()
+}
+
+// refreshKeyedString is refreshKeyedBool for a string, where "" plays the part of false.
+func refreshKeyedString(prior types.String, v any) types.String {
+	if s, ok := v.(string); ok && s != "" {
+		return types.StringValue(s)
+	}
+	if isKnown(prior) && prior.ValueString() == "" {
+		return prior
+	}
+	return types.StringNull()
+}
+
 // slotSynonymsEqual compares synonym lists order-sensitively, treating null and [] as
 // equal — both mean "no synonyms", and flip-flopping between them is pure churn.
 func slotSynonymsEqual(a, b []types.String) bool {
@@ -332,7 +398,23 @@ func (r *slotTypeResource) Update(ctx context.Context, req resource.UpdateReques
 		return
 	}
 	c := scopedClient(r.c, m.WorkspaceID)
-	if _, err := c.Do(ctx, "PATCH", "/sdk/slot-types/"+m.SlotTypeID.ValueString(), m.body()); err != nil {
+	body := m.body()
+	// The service replaces `values` wholesale, so read what it holds first and carry over the fields
+	// of each value this provider does not model. Without this, an update erased them (measured live
+	// 2026-12-22: choicePayload, skipTraining and skipTranslation all gone after adding a synonym). A
+	// failed read fails the update rather than risk that.
+	cur, err := c.Do(ctx, "GET", "/sdk/slot-types/"+m.SlotTypeID.ValueString(), nil)
+	if err != nil {
+		resp.Diagnostics.AddError("Update slot_type failed",
+			"Could not read the slot type before updating it, and an update without that read would erase "+
+				"value fields this provider does not manage. "+err.Error())
+		return
+	}
+	if held, ok := cur.Body["values"].([]any); ok {
+		out, _ := body["values"].([]any)
+		keepUnmodeledKeys(out, held, "value", slotValueInputFields)
+	}
+	if _, err := c.Do(ctx, "PATCH", "/sdk/slot-types/"+m.SlotTypeID.ValueString(), body); err != nil {
 		resp.Diagnostics.AddError("Update slot_type failed", err.Error())
 		return
 	}

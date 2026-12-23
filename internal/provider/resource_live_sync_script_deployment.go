@@ -146,7 +146,7 @@ func (m *liveSyncDeploymentModel) deployBody() map[string]any {
 		"languageCodes":   m.langs(),
 		// Sent even when empty: the probe that established the working PATCH shape included it, and an
 		// omitted list is one more difference from a body known to return 200.
-		"analyticsTags": tfStringsOrEmpty(m.AnalyticsTags),
+		"analyticsTags": tagLabelObjects(tfStringsOrEmpty(m.AnalyticsTags)), // AnalyticsTagReference objects, like step tags
 	}
 	putIfSet(out, "description", m.Description)
 	return out

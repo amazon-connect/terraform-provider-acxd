@@ -68,6 +68,9 @@ output "policy_type_values_pinned" {
 
 Read-Only:
 
+- `choice_payload` (String) Payload returned when a customer picks this value from a choice list. Null when unset.
+- `skip_training` (Boolean) Whether this value is left out of NLU training. Null when the service holds no value.
+- `skip_translation` (Boolean) Whether this value is left out of translation. Null when the service holds no value.
 - `synonyms` (List of String) Alternative phrasings that resolve to `value`. Empty (not null) when the value declares none, so `length(...)` works either way.
 - `value` (String) The canonical value a caller must say (or say a synonym of). Copy this verbatim into an `acxd_slot_type` value alongside its `value_id`.
 - `value_id` (String) Server-assigned valueId referenced by flow `slot_value_id` conditions. Pin this when re-declaring the slot type.
