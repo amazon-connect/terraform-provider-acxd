@@ -649,7 +649,7 @@ func TestFlowSlotAIDescription_EndToEnd(t *testing.T) {
 			},
 			{
 				Config:      flowE2EConfig(srv.URL, flowCreateTestID, e2eNodesEdited, omitted),
-				ExpectError: regexp.MustCompile(`(?s)Replacing\s+flow\s+"zzprobeFlow"\s+would\s+reset.*ai_description`),
+				ExpectError: regexp.MustCompile(`(?s)Replacing\s+flow\s+"zzprobeFlow"\s+would\s+reset.*ai_description.*on\s+the\s+.slot_types.\s+entries\s+named\s+"customerId"\s+to\s+create\s+those\s+slots\s+without\s+one`),
 			},
 			{Config: flowE2EConfig(srv.URL, flowCreateTestID, e2eNodesEdited, declared), Check: storedDescription("The customer ID.")},
 		},

@@ -165,6 +165,16 @@ func planFlowCreate(ctx context.Context, req resource.ModifyPlanRequest, resp *r
 	if cfgAI.IsNull() {
 		d.Append(resp.Plan.SetAttribute(ctx, path.Root("ai_description"), types.StringNull())...)
 	}
+	// The flow_fields.go attributes: omitted on create, the flow is created without them.
+	if flowObject(ctx, req.Config, "metadata", d).IsNull() {
+		d.Append(resp.Plan.SetAttribute(ctx, path.Root("metadata"), types.ObjectNull(flowMetadataAttrTypes))...)
+	}
+	if flowList(ctx, req.Config, "context_variables", d).IsNull() {
+		d.Append(resp.Plan.SetAttribute(ctx, path.Root("context_variables"), types.ListNull(flowContextVariableType()))...)
+	}
+	if flowString(ctx, req.Config, "mcp_json", d).IsNull() {
+		d.Append(resp.Plan.SetAttribute(ctx, path.Root("mcp_json"), types.StringNull())...)
+	}
 	if cfgCodes.IsNull() && !plannedMain.IsUnknown() {
 		d.Append(resp.Plan.SetAttribute(ctx, path.Root("language_codes"),
 			stringListValue([]string{plannedMain.ValueString()}))...)
@@ -331,7 +341,7 @@ func flowReplaceGuard(ctx context.Context, req resource.ModifyPlanRequest, reaso
 	}
 
 	// b. What the create half would send differently from what the flow holds now.
-	var resets, keeps, slotNames []string
+	var resets, keeps, slotNames, slotAINames []string
 	aiReset, langReset := false, false
 	if cfgAI.IsNull() && isKnown(stAI) && stAI.ValueString() != "" {
 		q := hclQuote(stAI.ValueString())
@@ -387,6 +397,7 @@ func flowReplaceGuard(ctx context.Context, req resource.ModifyPlanRequest, reaso
 			q := hclQuote(v.ValueString())
 			resets = append(resets, slot+": "+q+" becomes none")
 			keeps = append(keeps, "ai_description = "+q+"  # on the slot_types entry named "+hclQuote(cs.Name.ValueString()))
+			slotAINames = append(slotAINames, cs.Name.ValueString())
 		}
 	}
 	for _, cs := range cfgSlots {
@@ -401,6 +412,9 @@ func flowReplaceGuard(ctx context.Context, req resource.ModifyPlanRequest, reaso
 			}
 		}
 	}
+	fr, fk := flowFieldResets(ctx, req.Config, req.State, d)
+	resets = append(resets, fr...)
+	keeps = append(keeps, fk...)
 	if len(resets) == 0 {
 		return
 	}
@@ -444,8 +458,25 @@ func flowReplaceGuard(ctx context.Context, req resource.ModifyPlanRequest, reaso
 		accept = []string{newMain.ValueString()}
 	}
 	b.WriteString("To accept a change instead, set the new value explicitly, for example " +
-		"`language_codes = " + hclList(accept) + "`, or `ai_description = \"\"` to create the new flow " +
-		"without an AI description.")
+		"`language_codes = " + hclList(accept) + "`")
+	// The flow-level hint stays unless the only description at risk is a slot's, where it would
+	// point at the wrong attribute: the flow's own ai_description does not touch its slots.
+	if aiReset || len(slotAINames) == 0 {
+		b.WriteString(", or `ai_description = \"\"` to create the new flow without an AI description")
+	}
+	if len(slotAINames) > 0 {
+		quoted := make([]string, len(slotAINames))
+		for i, n := range slotAINames {
+			quoted[i] = hclQuote(n)
+		}
+		b.WriteString(", or `ai_description = \"\"` on the `slot_types` entries named " +
+			strings.Join(quoted, ", ") + " to create those slots without one")
+	}
+	if len(fr) > 0 {
+		b.WriteString(", or an empty value (`metadata = {}`, `context_variables = []`, `mcp_json = \"{}\"`, a slot's " +
+			"`regex = \"\"` or `examples = []`) to create the new flow without it")
+	}
+	b.WriteString(".")
 	if langReset {
 		b.WriteString("\n\n`language_codes` sets the flow's languages only: translated message text " +
 			"lives in the workspace translation table, which this resource does not manage.")
