@@ -88,6 +88,14 @@ func TestAccFlow_fieldsSurviveReplacement(t *testing.T) {
 				}, nil),
 			},
 			{
+				// Cleared in place. The service ignores `metadata: {}`; the provider sends the empty fields.
+				Config: cfg(edited, strings.Replace(all, `{ path = "zzprobe/acc", tags = ["zzprobe"] }`, `{}`, 1)),
+				Check: live(map[string]any{
+					"metadata": map[string]any{"path": "", "tags": []any{}},
+				}, nil),
+			},
+			{Config: cfg(edited, strings.Replace(all, `{ path = "zzprobe/acc", tags = ["zzprobe"] }`, `{}`, 1)), PlanOnly: true},
+			{
 				ResourceName: addr, ImportState: true, ImportStateId: id, ImportStateVerify: true,
 				ImportStateVerifyIgnore: []string{"nodes_json"},
 			},

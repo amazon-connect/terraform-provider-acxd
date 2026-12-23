@@ -207,7 +207,7 @@ func (r *flowResource) Schema(_ context.Context, _ resource.SchemaRequest, resp 
 				PlanModifiers: []planmodifier.Object{objectplanmodifier.UseStateForUnknown()},
 				MarkdownDescription: "Where the flow sits in the console: its folder `path` and its `tags`. Changed in place by a `PATCH`; " +
 					"refreshed on read, so a console edit shows up in `terraform plan`, and filled in by `terraform import`. " +
-					"Omit it to leave the flow's current metadata alone. " + flowFieldReplaceNote("metadata"),
+					"Omit it to leave the flow's current metadata alone. Once declared, it sets both fields: one it leaves out is cleared, and `metadata = {}` clears both. " + flowFieldReplaceNote("metadata"),
 				Attributes: map[string]schema.Attribute{
 					"path": schema.StringAttribute{Optional: true, MarkdownDescription: "Folder path, e.g. `support/billing`."},
 					"tags": schema.ListAttribute{Optional: true, ElementType: types.StringType, MarkdownDescription: "Tags, up to 5."},
