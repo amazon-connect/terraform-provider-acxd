@@ -69,6 +69,9 @@ Required:
 
 Optional:
 
+- `choice_payload` (String) Payload returned when a customer picks this value from a choice list, max 200 characters. `""` sends an empty payload. Omitted, it keeps the current value of the entry with the same `value`, including one set in the console, and a refresh adopts the service's value. Removing it from the configuration stops managing it; set it explicitly to change it.
+- `skip_training` (Boolean) Leave this value out of NLU training. Omitted, it keeps the current value of the entry with the same `value`, including one set in the console, and a refresh adopts the service's value. Removing it from the configuration stops managing it; set it explicitly to change it.
+- `skip_translation` (Boolean) Leave this value out of translation. Omitted, it keeps the current value of the entry with the same `value`, including one set in the console, and a refresh adopts the service's value. Removing it from the configuration stops managing it; set it explicitly to change it.
 - `synonyms` (List of String) Alternative phrasings that resolve to `value`. Omitting the list and declaring `[]` are equivalent, and a refresh keeps whichever form the config used.
 - `value_id` (String) Explicit valueId (honored by the SDK); pin to survive recreate.
 

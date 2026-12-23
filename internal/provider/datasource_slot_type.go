@@ -31,6 +31,10 @@ type slotTypeDSValueModel struct {
 	Value    types.String `tfsdk:"value"`
 	ValueID  types.String `tfsdk:"value_id"`
 	Synonyms types.List   `tfsdk:"synonyms"`
+	// Mirrors the resource's value fields.
+	SkipTraining    types.Bool   `tfsdk:"skip_training"`
+	SkipTranslation types.Bool   `tfsdk:"skip_translation"`
+	ChoicePayload   types.String `tfsdk:"choice_payload"`
 }
 
 type slotTypeDataSourceModel struct {
@@ -82,6 +86,9 @@ func (d *slotTypeDataSource) Schema(_ context.Context, _ datasource.SchemaReques
 							ElementType:         types.StringType,
 							MarkdownDescription: "Alternative phrasings that resolve to `value`. Empty (not null) when the value declares none, so `length(...)` works either way.",
 						},
+						"skip_training":    schema.BoolAttribute{Computed: true, MarkdownDescription: "Whether this value is left out of NLU training. Null when the service holds no value."},
+						"skip_translation": schema.BoolAttribute{Computed: true, MarkdownDescription: "Whether this value is left out of translation. Null when the service holds no value."},
+						"choice_payload":   schema.StringAttribute{Computed: true, MarkdownDescription: "Payload returned when a customer picks this value from a choice list. Null when unset."},
 					},
 				},
 			},
@@ -140,9 +147,12 @@ func (d *slotTypeDataSource) Read(ctx context.Context, req datasource.ReadReques
 				}
 			}
 			m.Values = append(m.Values, slotTypeDSValueModel{
-				Value:    dsString(vm, "value"),
-				ValueID:  dsString(vm, "valueId"),
-				Synonyms: dsStringList(ctx, syns),
+				Value:           dsString(vm, "value"),
+				ValueID:         dsString(vm, "valueId"),
+				Synonyms:        dsStringList(ctx, syns),
+				SkipTraining:    refreshKeyedBool(types.BoolNull(), vm["skipTraining"]),
+				SkipTranslation: refreshKeyedBool(types.BoolNull(), vm["skipTranslation"]),
+				ChoicePayload:   refreshKeyedString(types.StringNull(), vm["choicePayload"]),
 			})
 		}
 	}

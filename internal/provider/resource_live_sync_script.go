@@ -364,8 +364,11 @@ func (m *liveSyncScriptModel) body() (map[string]any, error) {
 		putIfSet(step, "group", s.Group)
 		putBoolIfSet(step, "skipTranslation", s.SkipTranslation)
 		putBoolIfSet(step, "translated", s.Translated)
+		// Step and variation tags are AnalyticsTagReference objects, `{ label }`, not strings. Sent as
+		// strings they were refused with 400 "steps[0].tags[0] must be an object." (measured live
+		// 2026-12-22). The script's own metadata.tags below are plain strings.
 		if tags := tfStrings(s.Tags); len(tags) > 0 {
-			step["tags"] = tags
+			step["tags"] = tagLabelObjects(tags)
 		}
 		if len(s.Variations) > 0 {
 			vars := make([]any, 0, len(s.Variations))
@@ -376,7 +379,7 @@ func (m *liveSyncScriptModel) body() (map[string]any, error) {
 					vm["percentage"] = v.Percentage.ValueFloat64()
 				}
 				if t := tfStrings(v.Tags); len(t) > 0 {
-					vm["tags"] = t
+					vm["tags"] = tagLabelObjects(t)
 				}
 				vars = append(vars, vm)
 			}
@@ -569,7 +572,7 @@ func stepsFromServer(v any) []liveSyncStepModel {
 		if b, ok := s["translated"].(bool); ok {
 			step.Translated = types.BoolValue(b)
 		}
-		step.Tags = stringsFromAny(s["tags"])
+		step.Tags = tagLabelsFromAny(s["tags"])
 		if sm, ok := s["stateModifications"]; ok && sm != nil {
 			step.StateModificationsJSON = sdkJSONString(sm)
 		}
@@ -598,7 +601,7 @@ func stepsFromServer(v any) []liveSyncStepModel {
 				if !ok {
 					continue
 				}
-				v := liveSyncVariationModel{Body: sdkString(vm["body"]), Tags: stringsFromAny(vm["tags"])}
+				v := liveSyncVariationModel{Body: sdkString(vm["body"]), Tags: tagLabelsFromAny(vm["tags"])}
 				if p, ok := vm["percentage"].(float64); ok {
 					v.Percentage = types.Float64Value(p)
 				}

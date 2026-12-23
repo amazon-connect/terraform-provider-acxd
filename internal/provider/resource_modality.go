@@ -48,6 +48,10 @@ type modalityModel struct {
 
 	// Recursive sub-schema — see the type comment.
 	PropertiesJSON types.String `tfsdk:"properties_json"`
+	// ItemsJSON is schema.items, the element schema of an array modality. The service requires it for
+	// type = "array" on create and on every update (400 "schema.items is required.", measured live
+	// 2026-12-22), so before 1.6.0 an array modality could not be updated at all.
+	ItemsJSON types.String `tfsdk:"items_json"`
 }
 
 func (r *modalityResource) Metadata(_ context.Context, req resource.MetadataRequest, resp *resource.MetadataResponse) {
@@ -107,6 +111,13 @@ func (r *modalityResource) Schema(_ context.Context, _ resource.SchemaRequest, r
 					"Terraform's type system cannot express that.",
 				PlanModifiers: []planmodifier.String{jsonSemanticEquality{}},
 			},
+			"items_json": schema.StringAttribute{
+				Optional: true,
+				MarkdownDescription: "The schema of each element, as JSON, e.g. `jsonencode({ type = \"string\" })`. " +
+					"Required when `type = \"array\"`: the service refuses to create or update an array modality " +
+					"without it. JSON for the same reason as `properties_json`.",
+				PlanModifiers: []planmodifier.String{jsonSemanticEquality{}},
+			},
 		},
 	}
 }
@@ -131,6 +142,12 @@ func (r *modalityResource) ValidateConfig(ctx context.Context, req resource.Vali
 			"properties_json is required for an object modality",
 			`type = "object" describes a structured payload, so it needs at least one property.`)
 	}
+	if m.Type.ValueString() == "array" && !m.ItemsJSON.IsUnknown() && (m.ItemsJSON.IsNull() || m.ItemsJSON.ValueString() == "") {
+		resp.Diagnostics.AddAttributeError(path.Root("items_json"),
+			"items_json is required for an array modality",
+			`type = "array" needs the schema of its elements, for example items_json = jsonencode({ type = "string" }). `+
+				`The service refuses to create or update an array modality without it.`)
+	}
 }
 
 func (m *modalityModel) body() (map[string]any, error) {
@@ -147,6 +164,13 @@ func (m *modalityModel) body() (map[string]any, error) {
 			return nil, fmt.Errorf("properties_json is not valid JSON: %w", err)
 		}
 		sch["properties"] = props
+	}
+	if !m.ItemsJSON.IsNull() && m.ItemsJSON.ValueString() != "" {
+		var items any
+		if err := json.Unmarshal([]byte(m.ItemsJSON.ValueString()), &items); err != nil {
+			return nil, fmt.Errorf("items_json is not valid JSON: %w", err)
+		}
+		sch["items"] = items
 	}
 	return map[string]any{
 		"modalityId": m.ModalityID.ValueString(),
@@ -249,6 +273,11 @@ func (m *modalityModel) hydrate(b map[string]any) {
 	}
 	if !m.PropertiesJSON.IsNull() && m.PropertiesJSON.ValueString() != "" {
 		m.PropertiesJSON = refreshDeclaredJSON(m.PropertiesJSON, sch["properties"])
+	}
+	// Like properties_json, refreshed only when declared: an import would otherwise adopt the
+	// service's defaults (isSensitive: false on every element) and plan a change to a config without them.
+	if !m.ItemsJSON.IsNull() && m.ItemsJSON.ValueString() != "" {
+		m.ItemsJSON = refreshDeclaredJSON(m.ItemsJSON, sch["items"])
 	}
 }
 

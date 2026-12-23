@@ -76,6 +76,9 @@ resource "acxd_live_sync_script_deployment" "t" {
   # development, never production: this fixture is disposable.
   environment    = "development"
   language_codes = ["en-US"]
+  # Sent as AnalyticsTagReference objects ({ label }) since 1.6.0; plain strings are what step tags
+  # were refused for.
+  analytics_tags = ["zzprobe"]
 }
 `, desc, stepBody, zzLiveSyncStepA, zzLiveSyncStepB)
 }
