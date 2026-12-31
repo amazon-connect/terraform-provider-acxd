@@ -89,6 +89,34 @@ func (m keepStringByKey) PlanModifyString(ctx context.Context, req planmodifier.
 	resp.PlanValue = v
 }
 
+// keepAssignedStringByKey is keepStringByKey for a value the service assigns, such as a rule's id: an
+// element the state holds keeps its value. Any other is left as the framework planned it, which is
+// unknown whenever something changes, so a new element gets its value from the service.
+type keepAssignedStringByKey struct{ key string }
+
+func (m keepAssignedStringByKey) Description(context.Context) string {
+	return "Omitted, keeps the value of the element with the same " + m.key + "; a new element gets one from the service."
+}
+func (m keepAssignedStringByKey) MarkdownDescription(ctx context.Context) string {
+	return m.Description(ctx)
+}
+
+func (m keepAssignedStringByKey) PlanModifyString(ctx context.Context, req planmodifier.StringRequest, resp *planmodifier.StringResponse) {
+	if !req.ConfigValue.IsNull() {
+		return
+	}
+	sp, ok, d := keyedStatePath(ctx, req.State, req.Plan, req.Path, m.key)
+	resp.Diagnostics.Append(d...)
+	if !ok {
+		return
+	}
+	var v types.String
+	resp.Diagnostics.Append(req.State.GetAttribute(ctx, sp.AtName(lastAttrName(req.Path)), &v)...)
+	if isKnown(v) && v.ValueString() != "" {
+		resp.PlanValue = v
+	}
+}
+
 type keepBoolByKey struct{ key string }
 
 func (m keepBoolByKey) Description(context.Context) string {

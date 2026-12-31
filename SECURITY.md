@@ -63,27 +63,28 @@ configuration at apply time. To rotate one, change the value and bump the matchi
 `value_wo_version`, because Terraform cannot see a change to a write-only value. The non-write-only
 `value` attributes remain for older Terraform versions.
 
-**The service returns secret values on read, and the provider does not store them.** Since December
-2026, reading a secret returns its value, and reading or listing data requests returns every webhook
-header value, sensitive or not, to any caller allowed to read them, including the predefined
-read-only role. The provider never copies either into state:
+**The service does not return secret values on read, and the provider would not store them if it did.**
+As of 2026-12-29 (checked in `ca-central-1`), reading a secret leaves its value out, and reading or
+listing data requests leaves out every webhook header value except one that is a single
+`{name:NLX.<Type>}` reference. For part of December 2026 the service returned both in plaintext to any
+caller allowed to read them, including the predefined read-only role, so the provider removes them
+itself as well:
 
 - `acxd_secret` and the `acxd_secret` data source drop the secret's value.
 - Importing an `acxd_data_request`, and the `acxd_data_request` data source, drop every header value
-  and a plaintext OAuth `client_secret`. Placeholder references such as `{name:NLX.Secret}` are kept,
-  because they name a secret rather than hold one.
+  and a plaintext OAuth `client_secret`. References such as `{name:NLX.Secret}` are kept, because they
+  name a secret rather than hold one.
 - A normal refresh never reads a webhook back into state.
 
-That does not protect the values from anyone who can call the API. Treat read access to a workspace as
-access to its secrets, and keep webhook header secrets in an `acxd_secret` referenced as
-`{<name>:NLX.Secret}`. Then the data request holds only the reference.
+Keep webhook header secrets in an `acxd_secret` referenced as `{<name>:NLX.Secret}`. Then the data
+request holds only the reference, whatever the service returns.
 
 | Attribute | Why it is there |
 |---|---|
 | `acxd_secret.value` | Only if you use `value` rather than `value_wo`. The provider never reads it back, so it is not imported |
 | `acxd_data_request.webhook.headers[].value`, `webhook.environments{}.headers[].value` | Only if you use `value` rather than `value_wo`. Shared secrets for outbound webhooks live here |
 | `acxd_data_request.webhook_json`, and the `acxd_data_request` data source's `webhook_json` | The free-form webhook config (used for MCP and `provider` webhooks the typed block does not model, and filled by importing a flow-module data request), and the data source's copy of it. Headers inside it hold shared secrets, and a blob cannot have write-only parts, so the whole attribute is Sensitive. Use the typed `webhook` block |
-| `acxd_data_request.webhook.oauth.client_secret` | A **reference** to an OAuth client secret, `{<name>:NLX.Secret}`, not the secret: the secret itself lives in an `acxd_secret`, which can be write-only. The provider refuses a plaintext value here at plan time, because the service would store it as written and return it on every read. Marked Sensitive anyway, as the SDK model marks it |
+| `acxd_data_request.webhook.oauth.client_secret` | A **reference** to an OAuth client secret, `{<name>:NLX.Secret}`, not the secret: the secret itself lives in an `acxd_secret`, which can be write-only. The provider refuses a plaintext value here at plan time, and the service refuses it too. Marked Sensitive anyway, as the SDK model marks it |
 | `acxd_context_variable.fields_json` | Deprecated free-form blob merged verbatim into the request; the provider cannot tell what is in it |
 | `acxd_knowledge_base_document.upload_url` / `upload_fields_json` | A pre-signed S3 POST — a short-lived **write** credential for the knowledge base bucket. Returned by the service, so it cannot be write-only |
 | `acxd_live_sync_script.api_key` | The key the browser SDK uses to reach a live sync script. Server-issued and **long-lived**, and embedded in a customer-facing page, so treat a leak as a rotation rather than a wait. Returned by the service, so it cannot be write-only |

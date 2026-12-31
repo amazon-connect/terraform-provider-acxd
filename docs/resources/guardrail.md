@@ -22,6 +22,19 @@ resource "acxd_guardrail" "outbound_pii" {
   description = "Redact contact details the model echoes back"
   active      = true
 
+  # What happens when a check fails or times out. `continue`, the default, lets the message through;
+  # `routeToFlow` with a `flow_id` sends the conversation to that flow instead. Either way, the state
+  # changes run, so a later node can see that the check failed.
+  fallback_behavior = {
+    type = "continue"
+    state_modifications_json = jsonencode([{
+      type         = "context"
+      name         = "guardrailCheckFailed"
+      modification = "set"
+      value        = { type = "constant", value = true }
+    }])
+  }
+
   rules = [
     {
       name = "mask-emails"
@@ -102,7 +115,9 @@ resource "acxd_guardrail" "outbound_pii" {
 
 - `active` (Boolean) Whether the guardrail is enforced. Set false to stage a rule without applying it.
 - `description` (String) Human description of what the guardrail protects against, max 100 characters.
+- `fallback_behavior` (Attributes) What the application does when a check fails or times out, so the guardrail cannot tell whether the message breaks a rule. Without one, the message goes through as if no rule had matched. Changed in place, refreshed on read and filled in by `terraform import`. Omit it to leave the current fallback alone, including one set in the console. Once declared, it sets all three fields: one it leaves out is removed. To go back to the default, set `type = "continue"`. A replacement (a `workspace_id` change) creates the guardrail from configuration alone. See [Configuring fallback behavior](https://docs.aws.amazon.com/connect/latest/adminguide/acxd-guardrails.html). (see [below for nested schema](#nestedatt--fallback_behavior))
 - `integration_type` (String) Integration backing an `llmJudge` detection, when not the managed ACXD one.
+- `model_type` (String) The model an `llmJudge` detection uses, for example `anthropic.claude-haiku-5-5`. Omitted, the service chooses one on create, and an existing guardrail keeps its current model, including one set in the console. Changed in place. The service refuses a model it does not support.
 - `workspace_id` (String) Workspace this resource lives in, sent as `x-workspace-id`. Defaults to the provider's `workspace_id`; set it here to place this resource in a different workspace, which is how one configuration can span several — including a workspace created by `acxd_workspace` **in the same apply**.
 
 **Changing this forces replacement.** The API has no move-between-workspaces operation, and a workspace is the tenancy boundary, so a different workspace means a different object. Terraform destroys and recreates rather than updating in place.
@@ -155,6 +170,20 @@ Optional:
 
 - `behavior_json` (String) What the rule does when it fires, as a JSON object of fields, for example `jsonencode({ message = "…" })`. The fields depend on `action`: `modify` takes `message` or `prompt` (not both) and optionally `flowId`; `route` takes `flowId`; `mask` and `flag` optionally take `maskChar` and `maskText`. JSON because which fields are valid depends on the action.
 - `tags` (List of String) Analytics tags applied when the rule fires.
+
+
+
+<a id="nestedatt--fallback_behavior"></a>
+### Nested Schema for `fallback_behavior`
+
+Required:
+
+- `type` (String) `continue` sends the message unchanged. `routeToFlow` does not send it and redirects the conversation to `flow_id`.
+
+Optional:
+
+- `flow_id` (String) The flow to redirect to. Required with `routeToFlow`, for example `acxd_flow.check_failed.flow_id`. An `output` guardrail also checks the messages of that flow, so while the check keeps failing it redirects again: turn output guardrails off in `state_modifications_json` to prevent that.
+- `state_modifications_json` (String) What to change in the conversation state every time the check fails, with either `type`, as a JSON array (`stateModifications` in the API), for example `jsonencode([{ type = "context", name = "checkFailed", modification = "set", value = { type = "constant", value = true } }])`.
 
 ## Import
 

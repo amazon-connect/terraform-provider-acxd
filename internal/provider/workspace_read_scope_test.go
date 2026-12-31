@@ -35,6 +35,9 @@ func TestWorkspaceReadSendsItsOwnIDWhenNoOtherWorkspaceIsSet(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
+			// The provider falls back to these, so a shell or CI job that sets one would decide the result.
+			t.Setenv("ACXD_WORKSPACE_ID", "")
+			t.Setenv("NLX_WORKSPACE_ID", "")
 			var mu sync.Mutex
 			var reads []string
 			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

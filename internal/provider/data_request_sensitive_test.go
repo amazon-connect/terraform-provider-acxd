@@ -119,6 +119,37 @@ type fakeDataRequests struct {
 	mu      sync.Mutex
 	objects map[string]map[string]any
 	patches []string
+	// withholdHeaderValues models a service whose read leaves webhook header values out and whose
+	// PATCH rejects a header without one (the hypothesis for the 2026-12-29 nightly failure).
+	withholdHeaderValues bool
+}
+
+// headersLackValue reports whether a webhook in a request body has a header without a value.
+func headersLackValue(body map[string]any) bool {
+	wh, _ := body["webhook"].(map[string]any)
+	hs, _ := wh["headers"].([]any)
+	for _, h := range hs {
+		m, _ := h.(map[string]any)
+		if v, _ := m["value"].(string); v == "" {
+			return true
+		}
+	}
+	return false
+}
+
+// withoutHeaderValues returns a deep copy of a stored record with webhook header values removed.
+func withoutHeaderValues(obj map[string]any) map[string]any {
+	raw, _ := json.Marshal(obj)
+	var cp map[string]any
+	_ = json.Unmarshal(raw, &cp)
+	wh, _ := cp["webhook"].(map[string]any)
+	hs, _ := wh["headers"].([]any)
+	for _, h := range hs {
+		if m, ok := h.(map[string]any); ok {
+			delete(m, "value")
+		}
+	}
+	return cp
 }
 
 func (f *fakeDataRequests) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -142,9 +173,18 @@ func (f *fakeDataRequests) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		switch r.Method {
 		case http.MethodGet:
+			if f.withholdHeaderValues {
+				writeJSON(w, http.StatusOK, withoutHeaderValues(obj))
+				return
+			}
 			writeJSON(w, http.StatusOK, obj)
 		case http.MethodPatch:
 			f.patches = append(f.patches, string(raw))
+			if f.withholdHeaderValues && headersLackValue(body) {
+				writeJSON(w, http.StatusBadRequest, map[string]any{
+					"__type": "ValidationException", "message": "webhook.headers[0].value is required."})
+				return
+			}
 			if _, ok := body["sensitive"]; !ok {
 				body["sensitive"] = false
 			}
@@ -221,9 +261,19 @@ resource "acxd_data_request" "t" {
 // console change shows on refresh; an explicit false turns the top-level flag off.
 func TestDataRequestSensitive_UnrelatedEditKeepsFlags(t *testing.T) {
 	requireTerraformBinary(t)
-	for _, door := range []string{"typed", "json"} {
-		t.Run(door, func(t *testing.T) {
-			fake := &fakeDataRequests{objects: map[string]map[string]any{}}
+	for _, tc := range []struct {
+		door     string
+		withhold bool
+	}{{"typed", false}, {"json", false}, {"typed", true}, {"json", true}} {
+		door := tc.door
+		name := door
+		if tc.withhold {
+			// The provider sends header values from configuration, so a read that withholds them
+			// must change nothing here.
+			name += "/read_withholds_header_values"
+		}
+		t.Run(name, func(t *testing.T) {
+			fake := &fakeDataRequests{objects: map[string]map[string]any{}, withholdHeaderValues: tc.withhold}
 			srv := httptest.NewServer(fake)
 			t.Cleanup(srv.Close)
 			const id, addr = "zzprobeDRSens", "acxd_data_request.t"
@@ -418,4 +468,52 @@ resource "acxd_data_request" "t" {
 			{Config: cfg(`, note = { type = "string" }`), PlanOnly: true},
 		},
 	})
+}
+
+// The out-of-band edit in TestAccDataRequestSensitive_unrelatedEditKeepsFlags must set its scenario
+// up against a service whose read withholds header values and whose PATCH requires them. Echoing
+// the header as read gets the 400 the 2026-12-29 nightly run saw; drConsoleEditBody does not.
+func TestDRConsoleEditBody_ReadWithholdsHeaderValues(t *testing.T) {
+	fake := &fakeDataRequests{objects: map[string]map[string]any{}, withholdHeaderValues: true}
+	c := newTestClient(t, fake)
+	ctx := context.Background()
+	const path = "/sdk/data-requests/zzprobeAccDRSens"
+	if _, err := c.Do(ctx, "POST", "/sdk/data-requests", map[string]any{
+		"dataRequestId": "zzprobeAccDRSens", "type": "object",
+		"webhook": map[string]any{"implementation": "external", "method": "POST",
+			"url": "https://example.com/webhook/", "headers": []any{map[string]any{"key": "X-Probe", "value": "placeholder"}}},
+		"responseSchema": map[string]any{"type": "object"},
+	}); err != nil {
+		t.Fatalf("create: %v", err)
+	}
+	read := func() map[string]any {
+		res, err := c.Do(ctx, "GET", path, nil)
+		if err != nil {
+			t.Fatalf("read: %v", err)
+		}
+		return res.Body
+	}
+
+	got := read()
+	wh, _ := got["webhook"].(map[string]any)
+	wh["headers"].([]any)[0].(map[string]any)["sensitive"] = true
+	res, err := c.Do(ctx, "PATCH", path, map[string]any{"type": got["type"], "webhook": wh, "sensitive": true})
+	if err == nil || res == nil || res.Status != http.StatusBadRequest {
+		t.Fatalf("echoing a header read without its value must be the 400 the service answers, got status %v, err %v", res, err)
+	}
+
+	body, err := drConsoleEditBody(read(), "placeholder")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := c.Do(ctx, "PATCH", path, body); err != nil {
+		t.Fatalf("the console-edit PATCH must set the scenario up: %v", err)
+	}
+	fake.mu.Lock()
+	defer fake.mu.Unlock()
+	stored := fake.objects[path]
+	h0 := stored["webhook"].(map[string]any)["headers"].([]any)[0].(map[string]any)
+	if stored["sensitive"] != true || h0["sensitive"] != true || h0["value"] != "placeholder" {
+		t.Fatalf("stored %v; want sensitive data request and header, header value kept", stored)
+	}
 }

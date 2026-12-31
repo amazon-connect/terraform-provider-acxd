@@ -23,6 +23,9 @@ import (
 
 func TestAccKBDocument(t *testing.T) {
 	skipUnlessAcc(t)
+	// The only test that creates a "documents" knowledge base, which the service keeps counting against
+	// its workspace after it is deleted. In its own workspace that count goes away with the workspace.
+	accThrowawayWorkspace(t, "kb-document")
 	// Unlike the evaluation's application, a throwaway knowledge base is cheap and is not a
 	// governed "application", so the test creates and destroys its own.
 	cfg := `resource "acxd_knowledge_base" "kb" {

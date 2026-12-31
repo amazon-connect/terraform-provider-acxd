@@ -280,7 +280,7 @@ Required:
 
 - `client_auth_method` (String) How the client credentials are sent to the token endpoint: `client_secret_basic` (an HTTP Basic `Authorization` header) or `client_secret_post` (form fields in the request body).
 - `client_id` (String) Client identifier issued by the authorization server, up to 2048 characters.
-- `client_secret` (String, Sensitive) A **reference** to the client secret, written `{<name>:NLX.Secret}` where `<name>` is an `acxd_secret`, for example `"{${acxd_secret.oauth.name}:NLX.Secret}"`. Never the secret itself: the service stores this value as written and returns it to anyone who can read the data request, and at conversation time it fails a value that is not a reference. The provider refuses one at plan time.
+- `client_secret` (String, Sensitive) A **reference** to the client secret, written `{<name>:NLX.Secret}` where `<name>` is an `acxd_secret`, for example `"{${acxd_secret.oauth.name}:NLX.Secret}"`. Never the secret itself: the service refuses a value that is not a reference, and the provider refuses it at plan time.
 - `token_endpoint_url` (String) Token endpoint of the authorization server. Must be an `https://` URL, up to 2048 characters. Unlike `url`, the service does not check that the host resolves when the data request is written.
 
 Optional:
@@ -305,8 +305,11 @@ The [`terraform import` command](https://developer.hashicorp.com/terraform/cli/c
 # webhook carrying a field the typed block does not model, such as `provider`. Those import
 # verbatim into `webhook_json` so their configuration is never lost. The typed block does
 # model flow-module through `flow_module` and `flow_module_environments`, so after importing
-# one you can move its configuration there. Import does not bring header values or a plaintext OAuth
-# client secret into state, so set them again in your config (preferably as `value_wo`).
+# one you can move its configuration there. Import does not bring header values into state, so set
+# them again in your config (preferably as `value_wo`). A reference is imported when it has the form
+# `{name:NLX.Secret}`, `{name:NLX.Context}`, `{System.name:NLX.System}` or
+# `{request.path:NLX.Variable}`. The service does not return the short forms `{Context.name}` and
+# `{System.name}`, so set those again too, or write them in the longer form.
 #
 # The imported `webhook_json` is the service's full webhook, including defaults you may not
 # have written, such as `sendContext = true`; declare them too, or expect a one-time in-place

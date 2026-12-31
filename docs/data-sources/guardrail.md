@@ -53,8 +53,19 @@ check "guardrail_is_live" {
 - `active` (Boolean) Whether the guardrail is enabled. An inactive guardrail attaches but enforces nothing.
 - `created_at` (String) Creation timestamp.
 - `description` (String) Guardrail description as stored.
+- `fallback_behavior` (Attributes) What the application does when a check fails or times out. Null when none is set, and the message then goes through. (see [below for nested schema](#nestedatt--fallback_behavior))
 - `integration_name` (String) Named integration instance, when set.
 - `integration_type` (String) Model integration backing prompt-based detection, when the guardrail uses one.
 - `model_name` (String) Model used for prompt-based detection, when set.
+- `model_type` (String) The model an `llmJudge` detection uses, as `acxd_guardrail.model_type` takes it.
 - `rules_json` (String) The rule list as JSON. Left as JSON rather than typed because `GuardrailRule` nests `Detection`, `Enforcement` and a behavior **union** — the same reason `acxd_guardrail.behavior_json` is JSON on the resource. Read it with `jsondecode()`.
 - `trigger` (String) `input` (user turn) or `output` (model turn) — but **may be null**, and the reason is worth knowing. The service accepts `trigger` at the top level *or* per rule, and the response echoes back whichever form was used: a guardrail created with a top-level trigger reports one here, while one created with only per-rule triggers has no top-level `trigger` key at all. Guardrails this provider manages always set it; console-created ones may not. When it is null, read the per-rule value out of `rules_json`. (The model declares `trigger` only on the guardrail, not on the rule, so this is a model/service divergence.)
+
+<a id="nestedatt--fallback_behavior"></a>
+### Nested Schema for `fallback_behavior`
+
+Read-Only:
+
+- `flow_id` (String) The flow `routeToFlow` redirects to.
+- `state_modifications_json` (String) The state changes made when a check fails, as a JSON array. Null when none.
+- `type` (String) `continue` or `routeToFlow`.

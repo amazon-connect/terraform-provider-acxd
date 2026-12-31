@@ -11,6 +11,34 @@ Renaming or retyping an attribute breaks existing state and is a major-version c
 
 ## [Unreleased]
 
+## [1.9.0] - 2026-12-31
+
+### Added
+
+- `acxd_guardrail` and its data source: `fallback_behavior`, what the application does when a check fails or times
+  out: let the message through (`continue`) or send the conversation to a flow (`routeToFlow` with `flow_id`), and
+  the state to change either way (`state_modifications_json`). Omitted, it keeps the current fallback, including one
+  set in the console. Once declared, it sets all three fields. A `routeToFlow` with no `flow_id`, which the service
+  accepts, is refused at plan time.
+- `acxd_guardrail` and its data source: `model_type`, the model an `llmJudge` rule uses. Omitted, the service chooses
+  one on create and an existing guardrail keeps its own.
+
+### Fixed
+
+- Editing an `acxd_guardrail` no longer shows every rule's `id` as `(known after apply)`. A rule keeps its id across
+  updates, as before, and the plan now says so.
+
+### Changed
+
+- Documentation: the service no longer returns secret values or webhook header values on read, and it now
+  refuses a plaintext OAuth `client_secret`. The provider still removes such values itself. Importing a data
+  request cannot bring back the short header references `{Context.name}` and `{System.name}`, as 1.7.0 said it
+  would, because the service no longer returns them. The longer forms, `{name:NLX.Context}` and
+  `{System.name:NLX.System}`, are imported.
+- The provider now tracks public SDK v0.10.0. The new model `openai.gpt-5.6-terra` can be used in `acxd_flow` nodes and
+  as a guardrail's `model_type`, and the new state modification type `system` in the `state_modifications_json` of
+  guardrails and live sync scripts. Guardrail events are runtime telemetry, so the provider does not manage them.
+
 ## [1.8.0] - 2026-12-23
 
 ### Added
