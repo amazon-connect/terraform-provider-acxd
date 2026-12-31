@@ -75,7 +75,7 @@ mkdir acxd-quickstart && cd acxd-quickstart
 cat > main.tf <<'EOF'
 terraform {
   required_providers {
-    acxd = { source = "amazon-connect/acxd", version = "1.8.0" }
+    acxd = { source = "amazon-connect/acxd", version = "1.9.0" }
   }
 }
 
@@ -182,10 +182,9 @@ you out:
 - **`acxd_data_request`**: use the typed `webhook` block for `external`, `inline-static` and
   `flow-module` webhooks, and `webhook_json` for MCP and `provider` webhooks. Importing a flow-module
   data request still fills `webhook_json`.
-- **Secrets**: the provider never reads a secret's value or a webhook header's value back into state,
-  although the service now returns both to any caller allowed to read them. On Terraform 1.11 or later,
-  use `value_wo` to keep them out of state too, and reference header secrets as `{<name>:NLX.Secret}`.
-  See [SECURITY.md](SECURITY.md).
+- **Secrets**: the provider never reads a secret's value or a webhook header's value back into state. On
+  Terraform 1.11 or later, use `value_wo` to keep the ones you supply out of state too, and reference
+  header secrets as `{<name>:NLX.Secret}`. See [SECURITY.md](SECURITY.md).
 - **`acxd_role`**: use the permission ids the role API returns, such as `ds:CreateFlow`,
   `ds:CreateApplication` and `ds:CreateDataRequest`. Older ids (`ds:CreateTree`, `ds:CreateBot`,
   `ds:CreateVariable`) are read back under the new names, and the apply fails.

@@ -43,6 +43,9 @@ type guardrailDataSourceModel struct {
 	ModelName       types.String `tfsdk:"model_name"`
 	RulesJSON       types.String `tfsdk:"rules_json"`
 	CreatedAt       types.String `tfsdk:"created_at"`
+	// Mirrors of the resource's attributes.
+	ModelType types.String `tfsdk:"model_type"`
+	Fallback  types.Object `tfsdk:"fallback_behavior"`
 }
 
 func (d *guardrailDataSource) Metadata(_ context.Context, req datasource.MetadataRequest, resp *datasource.MetadataResponse) {
@@ -78,6 +81,16 @@ func (d *guardrailDataSource) Schema(_ context.Context, _ datasource.SchemaReque
 					"`Detection`, `Enforcement` and a behavior **union** — the same reason `acxd_guardrail.behavior_json` " +
 					"is JSON on the resource. Read it with `jsondecode()`."},
 			"created_at": schema.StringAttribute{Computed: true, MarkdownDescription: "Creation timestamp."},
+			"model_type": schema.StringAttribute{Computed: true, MarkdownDescription: "The model an `llmJudge` detection uses, as `acxd_guardrail.model_type` takes it."},
+			"fallback_behavior": schema.SingleNestedAttribute{
+				Computed:            true,
+				MarkdownDescription: "What the application does when a check fails or times out. Null when none is set, and the message then goes through.",
+				Attributes: map[string]schema.Attribute{
+					"type":                     schema.StringAttribute{Computed: true, MarkdownDescription: "`continue` or `routeToFlow`."},
+					"flow_id":                  schema.StringAttribute{Computed: true, MarkdownDescription: "The flow `routeToFlow` redirects to."},
+					"state_modifications_json": schema.StringAttribute{Computed: true, MarkdownDescription: "The state changes made when a check fails, as a JSON array. Null when none."},
+				},
+			},
 		},
 	}
 }
@@ -123,5 +136,7 @@ func (d *guardrailDataSource) Read(ctx context.Context, req datasource.ReadReque
 	m.ModelName = dsString(body, "modelName")
 	m.RulesJSON = dsJSONString(body, "rules")
 	m.CreatedAt = dsString(body, "createdAt")
+	m.ModelType = refreshKeyedString(types.StringNull(), body["modelType"])
+	m.Fallback = guardrailFallbackFromWire(types.ObjectNull(guardrailFallbackAttrTypes), body["fallbackBehavior"])
 	resp.Diagnostics.Append(resp.State.Set(ctx, &m)...)
 }

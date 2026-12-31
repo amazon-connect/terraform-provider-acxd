@@ -891,8 +891,8 @@ func emptyJSONValue(v any) bool {
 // requests went GA on 2026-10-27, so that is now a likely path. Such webhooks import verbatim into
 // `webhook_json` instead, the front door that passes unmodeled keys through.
 func hydrateImportedWebhook(m *dataRequestModel, w map[string]any) {
-	// The service returns header values and an OAuth client secret on read; none of it may reach
-	// state through an import. See withoutWebhookSecrets.
+	// No header value or plaintext OAuth client secret may reach state through an import, whatever
+	// the service returns. See withoutWebhookSecrets.
 	w = withoutWebhookSecrets(w)
 	if webhookNeedsJSON(w) {
 		if b, err := json.Marshal(w); err == nil {
@@ -912,9 +912,9 @@ func hydrateImportedWebhook(m *dataRequestModel, w map[string]any) {
 //
 // Found by adding an import step to TestAccDataRequest_typedWebhookConverges.
 //
-// HEADER VALUES ARE NOT IMPORTED, deliberately. GetDataRequest used to return no header values; since
-// 2026-12 it returns them in plaintext, and a value read back must not reach state, so
-// withoutWebhookSecrets removes them before this runs (a `{name:NLX.Secret}` reference is kept). An
+// HEADER VALUES ARE NOT IMPORTED, deliberately. A value read back must not reach state, and the
+// service returned them in plaintext for part of December 2026, so withoutWebhookSecrets removes any
+// before this runs (a `{name:NLX.Secret}` reference is kept). An
 // imported data request therefore carries header keys and flags but no values, and a shared secret has
 // to be re-supplied by the config. The import test records that with an explicit
 // ImportStateVerifyIgnore rather than pretending otherwise.

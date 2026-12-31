@@ -4,6 +4,7 @@
 package provider
 
 import (
+	"errors"
 	"fmt"
 	"testing"
 
@@ -110,17 +111,11 @@ func TestAccDataRequestSensitive_unrelatedEditKeepsFlags(t *testing.T) {
 					if err != nil {
 						t.Fatal(err)
 					}
-					wh, _ := res.Body["webhook"].(map[string]any)
-					hs, _ := wh["headers"].([]any)
-					if len(hs) == 0 {
-						t.Fatal("the service returned no headers, so the scenario cannot be set up")
+					body, err := drConsoleEditBody(res.Body, "placeholder")
+					if err != nil {
+						t.Fatal(err)
 					}
-					hs[0].(map[string]any)["sensitive"] = true
-					if _, err := c.Do(t.Context(), "PATCH", path, map[string]any{
-						"type": res.Body["type"], "webhook": wh, "responseSchema": res.Body["responseSchema"], "sensitive": true,
-						"requestSchema": map[string]any{"type": "object", "properties": map[string]any{
-							"acct": map[string]any{"type": "string", "isSensitive": true}}},
-					}); err != nil {
+					if _, err := c.Do(t.Context(), "PATCH", path, body); err != nil {
 						t.Fatalf("out-of-band PATCH failed, so the scenario was never set up: %v", err)
 					}
 				},
@@ -134,4 +129,34 @@ func TestAccDataRequestSensitive_unrelatedEditKeepsFlags(t *testing.T) {
 			{Config: cfg(`, note = { type = "string" }`, "sensitive = false"), Check: want(false, true)},
 		},
 	})
+}
+
+// drConsoleEditBody builds the PATCH that stands in for console edits: the record as read, with
+// the data request, its first webhook header and a request-schema property marked sensitive.
+//
+// A header's `value` is required on a PATCH (400 "webhook.headers[0].value is required."). The
+// edit used to echo the header exactly as read, which only works while the service returns
+// header values on a read. When a read leaves a value out, the configured value, headerValue, is
+// sent instead, so the scenario no longer depends on the service handing a secret back. The
+// 2026-12-29 nightly run failed with that 400 on this edit, which suggests the read no longer
+// returns header values; TestDRConsoleEditBody_ReadWithholdsHeaderValues models that.
+func drConsoleEditBody(got map[string]any, headerValue string) (map[string]any, error) {
+	wh, _ := got["webhook"].(map[string]any)
+	hs, _ := wh["headers"].([]any)
+	if len(hs) == 0 {
+		return nil, errors.New("the service returned no headers, so the scenario cannot be set up")
+	}
+	h0, ok := hs[0].(map[string]any)
+	if !ok {
+		return nil, fmt.Errorf("the service returned header %v, not an object, so the scenario cannot be set up", hs[0])
+	}
+	h0["sensitive"] = true
+	if v, _ := h0["value"].(string); v == "" {
+		h0["value"] = headerValue
+	}
+	return map[string]any{
+		"type": got["type"], "webhook": wh, "responseSchema": got["responseSchema"], "sensitive": true,
+		"requestSchema": map[string]any{"type": "object", "properties": map[string]any{
+			"acct": map[string]any{"type": "string", "isSensitive": true}}},
+	}, nil
 }

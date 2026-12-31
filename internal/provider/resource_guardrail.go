@@ -56,6 +56,10 @@ type guardrailModel struct {
 	Active          types.Bool           `tfsdk:"active"`
 	IntegrationType types.String         `tfsdk:"integration_type"`
 	Rules           []guardrailRuleModel `tfsdk:"rules"`
+	// Both Optional+Computed: omitted, each keeps what the service holds. The service fills in modelType
+	// on create, and a PATCH without either leaves it alone (measured live 2026-12-31).
+	ModelType types.String `tfsdk:"model_type"`
+	Fallback  types.Object `tfsdk:"fallback_behavior"` // guardrail_fallback.go
 }
 
 type guardrailRuleModel struct {
@@ -130,6 +134,18 @@ func (r *guardrailResource) Schema(_ context.Context, _ resource.SchemaRequest, 
 				Optional:            true,
 				MarkdownDescription: "Integration backing an `llmJudge` detection, when not the managed ACXD one.",
 			},
+			"model_type": schema.StringAttribute{
+				Optional:   true,
+				Computed:   true,
+				Validators: []validator.String{stringNotEmpty{}},
+				// No enum check: models are added often, and the service refuses one it does not support
+				// (400 "modelType is not a supported value."), so a list here would only go stale.
+				PlanModifiers: []planmodifier.String{stringplanmodifier.UseStateForUnknown()},
+				MarkdownDescription: "The model an `llmJudge` detection uses, for example `anthropic.claude-haiku-5-5`. Omitted, the service " +
+					"chooses one on create, and an existing guardrail keeps its current model, including one set in the console. " +
+					"Changed in place. The service refuses a model it does not support.",
+			},
+			"fallback_behavior": guardrailFallbackSchema(),
 			"rules": schema.ListNestedAttribute{
 				Required:            true,
 				MarkdownDescription: "One or more rules. Evaluated in order.",
@@ -139,7 +155,12 @@ func (r *guardrailResource) Schema(_ context.Context, _ resource.SchemaRequest, 
 							Optional: true,
 							Computed: true,
 							// Pinning a rule id keeps it stable across recreates, the same
-							// reasoning as slot_type value_id.
+							// reasoning as slot_type value_id. Omitted, a rule keeps its id across updates:
+							// Update already sends it back (keepUnmodeledKeys), so the plan says so too. Without
+							// this, every edit planned it unknown, and a fallback the configuration leaves out
+							// planned an update on every run, because Terraform proposes such an object as null
+							// and one unknown is then enough to keep the plan from settling.
+							PlanModifiers:       []planmodifier.String{keepAssignedStringByKey{key: "name"}},
 							MarkdownDescription: "Rule id (UUID). Server-assigned when omitted; pin it to keep references stable.",
 						},
 						"name": schema.StringAttribute{
@@ -261,6 +282,10 @@ func (r *guardrailResource) Configure(_ context.Context, req resource.ConfigureR
 // would otherwise accept the rule and simply never match, which is the worst outcome: a
 // guardrail that looks configured and silently protects nothing.
 func (r *guardrailResource) ValidateConfig(ctx context.Context, req resource.ValidateConfigRequest, resp *resource.ValidateConfigResponse) {
+	var fallback types.Object
+	resp.Diagnostics.Append(req.Config.GetAttribute(ctx, path.Root("fallback_behavior"), &fallback)...)
+	validateGuardrailFallback(fallback, &resp.Diagnostics)
+
 	// Read `rules` as a list, not into []guardrailRuleModel: a list from a variable, a module input or
 	// another resource is unknown during validate and plan, and a Go slice cannot hold that ("Value
 	// Conversion Error"). Each check below runs only when the values it reads are known.
@@ -407,7 +432,25 @@ func (m *guardrailModel) body() (map[string]any, error) {
 	if m.IntegrationType.ValueString() != "" {
 		body["integrationType"] = m.IntegrationType.ValueString()
 	}
+	putIfSet(body, "modelType", m.ModelType)
+	fb, err := guardrailFallbackToWire(m.Fallback)
+	if err != nil {
+		return nil, err
+	}
+	if fb != nil {
+		body["fallbackBehavior"] = fb
+	}
 	return body, nil
+}
+
+// resolveServerFields settles what the plan left unknown from a write's response, or null.
+func (m *guardrailModel) resolveServerFields(b map[string]any) {
+	if m.ModelType.IsUnknown() {
+		m.ModelType = refreshKeyedString(types.StringNull(), b["modelType"])
+	}
+	if m.Fallback.IsUnknown() {
+		m.Fallback = guardrailFallbackFromWire(types.ObjectNull(guardrailFallbackAttrTypes), b["fallbackBehavior"])
+	}
 }
 
 func (r *guardrailResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {
@@ -433,6 +476,7 @@ func (r *guardrailResource) Create(ctx context.Context, req resource.CreateReque
 	}
 	m.ID = types.StringValue(id)
 	r.resolveRuleIDs(&m, res.Body)
+	m.resolveServerFields(res.Body)
 	m.WorkspaceID = resolveWorkspaceID(c, m.WorkspaceID)
 	resp.Diagnostics.Append(resp.State.Set(ctx, &m)...)
 }
@@ -531,6 +575,8 @@ func (m *guardrailModel) hydrate(b map[string]any) {
 	m.Trigger = refreshOptionalString(m.Trigger, b["trigger"])
 	m.Description = refreshOptionalString(m.Description, b["description"])
 	m.IntegrationType = refreshOptionalString(m.IntegrationType, b["integrationType"])
+	m.ModelType = refreshKeyedString(types.StringNull(), b["modelType"])
+	m.Fallback = guardrailFallbackFromWire(m.Fallback, b["fallbackBehavior"])
 	if v, ok := b["active"].(bool); ok && (!m.Active.IsNull() || isImport) {
 		m.Active = types.BoolValue(v)
 	}
@@ -685,9 +731,12 @@ func (r *guardrailResource) Update(ctx context.Context, req resource.UpdateReque
 		return
 	}
 	m.ID = types.StringValue(id)
+	var written map[string]any
 	if res != nil {
-		r.resolveRuleIDs(&m, res.Body)
+		written = res.Body
+		r.resolveRuleIDs(&m, written)
 	}
+	m.resolveServerFields(written)
 	m.WorkspaceID = resolveWorkspaceID(c, m.WorkspaceID)
 	resp.Diagnostics.Append(resp.State.Set(ctx, &m)...)
 }

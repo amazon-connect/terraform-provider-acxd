@@ -53,6 +53,47 @@ func accClient() (*client.Client, error) {
 	return accClientForRegion(os.Getenv("ACXD_REGION"))
 }
 
+// accThrowawayWorkspace creates a workspace for one test and points the test at it: the provider,
+// accClient and CheckDestroy all read ACXD_WORKSPACE_ID. The workspace is deleted when the test ends.
+//
+// For a test that uses up something the workspace cannot get back. The service counts knowledge bases
+// per workspace, and deleting one of type "documents" does not lower the count (measured 2026-12-29:
+// after deleting 3 "documents" and 3 "articles" ones, only 97 of 100 fit). One run a night filled the
+// nightly workspace, and at the limit the service refuses edits as well as creates, with a 429 no
+// retry gets past.
+func accThrowawayWorkspace(t *testing.T, label string) {
+	t.Helper()
+	testAccPreCheck(t) // the same refusal and credential checks as any other create
+	c, err := accClient()
+	if err != nil {
+		t.Fatalf("client: %v", err)
+	}
+	// Names are unique per Connect instance, so a leftover from an interrupted run must not collide,
+	// and the service refuses one longer than 36 characters: 19 here, so label can take 17.
+	name := fmt.Sprintf("zzprobe-%s-%d", label, time.Now().Unix())
+	res, err := c.Do(t.Context(), "POST", "/sdk/workspaces", map[string]any{"name": name})
+	if err != nil {
+		t.Fatalf("creating the throwaway workspace %s: %v", name, err)
+	}
+	id := firstString(res.Body, "workspaceId", "id")
+	if id == "" {
+		t.Fatalf("creating the throwaway workspace %s returned no id: %v", name, res.Body)
+	}
+	t.Setenv("ACXD_WORKSPACE_ID", id)
+	// Registered after Setenv, so it runs first, while the client still points at this workspace.
+	t.Cleanup(func() {
+		wc, err := accClient()
+		if err != nil {
+			t.Errorf("client for deleting workspace %s: %v", name, err)
+			return
+		}
+		// Not t.Context(): it is already canceled when Cleanup runs.
+		if _, err := wc.Do(context.Background(), "DELETE", "/sdk/workspaces/"+id, nil); err != nil {
+			t.Errorf("deleting the throwaway workspace %s (%s) failed; delete it by hand: %v", name, id, err)
+		}
+	})
+}
+
 // accProbe describes how to prove one resource type is gone from the service, and (for the
 // top-level collections) how the sweeper recognizes an orphan of that type.
 //

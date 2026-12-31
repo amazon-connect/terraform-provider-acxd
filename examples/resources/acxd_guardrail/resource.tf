@@ -7,6 +7,19 @@ resource "acxd_guardrail" "outbound_pii" {
   description = "Redact contact details the model echoes back"
   active      = true
 
+  # What happens when a check fails or times out. `continue`, the default, lets the message through;
+  # `routeToFlow` with a `flow_id` sends the conversation to that flow instead. Either way, the state
+  # changes run, so a later node can see that the check failed.
+  fallback_behavior = {
+    type = "continue"
+    state_modifications_json = jsonencode([{
+      type         = "context"
+      name         = "guardrailCheckFailed"
+      modification = "set"
+      value        = { type = "constant", value = true }
+    }])
+  }
+
   rules = [
     {
       name = "mask-emails"

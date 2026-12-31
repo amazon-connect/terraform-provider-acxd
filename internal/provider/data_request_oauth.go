@@ -23,9 +23,10 @@ import (
 //
 // The service checks little on write (live-verified 2026-12-18). It rejects a missing
 // tokenEndpointUrl, clientAuthMethod or clientSecret, an unknown grantType or clientAuthMethod, and an
-// oauthDataRequestId outside ^[A-Za-z0-9]+$. It ACCEPTS, and stores as written:
+// oauthDataRequestId outside ^[A-Za-z0-9]+$. Since 2026-12-29 it also rejects a plaintext clientSecret
+// ("webhook.oauth.clientSecret is not in the expected format."), which it used to store and return on
+// every read. It ACCEPTED, and stored as written:
 //
-//   - a plaintext clientSecret, which it then returns on every GET and LIST;
 //   - an `http://` token endpoint, which the Amazon Connect documentation says must be HTTPS;
 //   - an oauthDataRequestId naming a data request that does not exist, and one set on an `oauth`
 //     request itself;
@@ -33,10 +34,9 @@ import (
 //   - `implementation = "oauth"` with no `oauth` block, rejected only with the unrelated message
 //     "webhook.code is required."
 //
-// The rules in oauthFindings move those cases to plan time. The fatal ones are a plaintext secret,
-// which would be readable by anyone who can read the data request and fails at conversation time
-// anyway; a non-HTTPS token endpoint, which the documentation forbids; and a missing `oauth` block,
-// which the service rejects.
+// The rules in oauthFindings move those cases to plan time. The fatal ones are a plaintext secret and
+// a missing `oauth` block, which the service rejects, and a non-HTTPS token endpoint, which the
+// documentation forbids.
 
 // oauthSecretRefRe is the form the service resolves a client secret from: a reference to an ACXD
 // secret, `{name:NLX.Secret}`, with surrounding whitespace allowed. Anything else fails the token
@@ -74,8 +74,7 @@ func webhookOAuthSchemaAttribute() schema.SingleNestedAttribute {
 				Sensitive: true,
 				MarkdownDescription: "A **reference** to the client secret, written `{<name>:NLX.Secret}` where `<name>` is an " +
 					"`acxd_secret`, for example `\"{${acxd_secret.oauth.name}:NLX.Secret}\"`. Never the secret itself: the service " +
-					"stores this value as written and returns it to anyone who can read the data request, and at conversation " +
-					"time it fails a value that is not a reference. The provider refuses one at plan time.",
+					"refuses a value that is not a reference, and the provider refuses it at plan time.",
 			},
 			"scopes": schema.StringAttribute{
 				Optional:            true,
@@ -261,8 +260,7 @@ func oauthFindings(v oauthView) []flowFinding {
 			fatal:   true,
 			summary: "OAuth client secret is not a secret reference",
 			detail: fmt.Sprintf("%s must be a reference to an ACXD secret, written `{<name>:NLX.Secret}`, for example "+
-				"`\"{${acxd_secret.oauth.name}:NLX.Secret}\"`, not the secret itself. The service stores the value as "+
-				"written and returns it to anyone who can read the data request, and at conversation time it fails any "+
+				"`\"{${acxd_secret.oauth.name}:NLX.Secret}\"`, not the secret itself. The service refuses any "+
 				"value that is not a reference. Store the secret in an `acxd_secret` and refer to it.", n.secret),
 		})
 	}

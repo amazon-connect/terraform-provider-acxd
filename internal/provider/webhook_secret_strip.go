@@ -5,11 +5,15 @@ package provider
 
 import "regexp"
 
-// The service returns secret material when a data request is read: every webhook header's `value`,
-// including headers marked `sensitive` and shared secrets such as `x-nlx-shared-secret`, and an OAuth
-// `clientSecret` as stored (measured 2026-12-20, for an administrator and for the predefined read-only
-// role alike). It did not when this provider was written, and the provider promises that header values
-// never reach Terraform state through a read.
+// The provider promises that header values never reach Terraform state through a read, and does not
+// rely on the service for it. The service has gone both ways: it returned none when this provider was
+// written; it returned every webhook header's `value`, including headers marked `sensitive`, and an
+// OAuth `clientSecret` as stored (measured 2026-12-20, for an administrator and for the predefined
+// read-only role alike); and since 2026-12-29 (measured in ca-central-1) it leaves a header value out
+// again unless the value is exactly one `{name:NLX.<Type>}` reference.
+//
+// That rule also leaves out the bare `{Context.name}` and `{System.name}` references, so an import
+// cannot bring those back, although placeholderOnlyRe would keep them.
 //
 // So every path that turns a READ into state goes through withoutWebhookSecrets first: import of
 // acxd_data_request and the acxd_data_request data source. A resource's own plan never needs the
