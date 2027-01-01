@@ -162,8 +162,12 @@ func (r *deploymentResource) Schema(_ context.Context, _ resource.SchemaRequest,
 				MarkdownDescription: "Languages this deployment serves, e.g. `[\"en-US\"]`. Each entry must be a member of the SDK's LanguageCode enum (`en-US`, `en-GB`, `fr-FR`, `ja-JP`, `pt-BR`, `es-MX`, ...), checked at plan time. When omitted the request body defaults to `[\"en-US\"]` and state stays null — the default is applied on write, not surfaced in the plan.",
 			},
 			"description": schema.StringAttribute{
-				Optional:            true,
-				MarkdownDescription: "Free-text description of the deployment (SDK `description`, max 200 printable ASCII). Updatable in place.",
+				Optional: true,
+				Computed: true,
+				// Computed because the API ignores a clear. Removing it used to plan the removal on every
+				// run, and each apply of that plan redeployed the build.
+				MarkdownDescription: "Free-text description of the deployment (SDK `description`, max 200 printable ASCII). Updatable in place. Omit it to leave the current one alone. The API ignores a request to clear it, so `\"\"` on a deployment that has one fails at plan time.",
+				PlanModifiers:       []planmodifier.String{nullOnCreate(), stringplanmodifier.UseStateForUnknown()},
 			},
 			// Optional-only, NOT Computed, for the same reason as language_codes above: a Computed
 			// collection can resolve to an "unknown" the framework cannot place into the model
@@ -409,6 +413,11 @@ func deploymentFailedError(diags *diag.Diagnostics, depID, status string) {
 	diags.AddError("Deployment failed",
 		"Deployment "+depID+" reached deploymentStatus \"failed\". The deployment record carries no "+
 			"failure reason. Check the build it points at; the next apply retries the deployment.")
+}
+
+// ModifyPlan refuses the one change the service would acknowledge and ignore.
+func (r *deploymentResource) ModifyPlan(ctx context.Context, req resource.ModifyPlanRequest, resp *resource.ModifyPlanResponse) {
+	refuseIgnoredClear(ctx, req, &resp.Diagnostics, "description", "deployment", "", "application_id", "environment", "workspace_id")
 }
 
 func (r *deploymentResource) Update(ctx context.Context, req resource.UpdateRequest, resp *resource.UpdateResponse) {

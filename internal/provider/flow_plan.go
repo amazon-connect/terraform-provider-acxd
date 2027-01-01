@@ -69,7 +69,6 @@ var flowReplaceAttrs = []string{"flow_id", "workspace_id", "nodes_json", "slot_t
 
 // Diagnostic summaries shared between plan time and apply time.
 const (
-	flowAIClearSummary       = "ai_description cannot be removed in place"
 	flowLanguagesSummary     = "Cannot tell which languages to keep"
 	flowMainNotListedSummary = "main_language_code is not in language_codes"
 	flowMainSourceDefault    = " (the default, because this configuration does not set it)"
@@ -215,7 +214,6 @@ func planFlowUpdate(ctx context.Context, req resource.ModifyPlanRequest, resp *r
 		return
 	}
 
-	id := flowString(ctx, req.State, "flow_id", d).ValueString()
 	cfgAI := flowString(ctx, req.Config, "ai_description", d)
 	stAI := flowString(ctx, req.State, "ai_description", d)
 	planAI := flowString(ctx, resp.Plan, "ai_description", d)
@@ -230,9 +228,7 @@ func planFlowUpdate(ctx context.Context, req resource.ModifyPlanRequest, resp *r
 	}
 
 	// a. An in-place clear the API would acknowledge and ignore.
-	if isKnown(cfgAI) && cfgAI.ValueString() == "" && isKnown(stAI) && stAI.ValueString() != "" {
-		d.AddAttributeError(path.Root("ai_description"), flowAIClearSummary, flowAIClearPlanDetail(id, stAI.ValueString()))
-	}
+	refuseIgnoredClear(ctx, req, d, "description", "flow", "")
 
 	// b. UseStateForUnknown keeps only a non-null state value, so a flow without an AI description
 	// would otherwise plan "(known after apply)" on every in-place edit.
@@ -482,21 +478,6 @@ func flowReplaceGuard(ctx context.Context, req resource.ModifyPlanRequest, reaso
 			"lives in the workspace translation table, which this resource does not manage.")
 	}
 	d.AddError(fmt.Sprintf("Replacing flow %q would reset values this configuration does not set", id), b.String())
-}
-
-// flowAIClearPlanDetail is the plan-time refusal of `ai_description = ""` on a flow that has one.
-func flowAIClearPlanDetail(id, current string) string {
-	return fmt.Sprintf("Flow %q has an AI description, and the ACXD API cannot clear one in place: a "+
-		"`PATCH` carrying `\"\"` or `null` returns success and the value reads back unchanged (verified "+
-		"live). Applying this would report success and change nothing.\n\n"+
-		"Keep the current value, or remove `ai_description` from the configuration to stop managing "+
-		"it; either way the flow keeps its AI description:\n\n"+
-		"  ai_description = %s\n\n"+
-		"`ai_description = \"\"` takes effect only when a flow is created: a flow created without an AI "+
-		"description has none. To remove this one, re-create the flow while `ai_description = \"\"` is "+
-		"set, for example by marking it with `terraform taint` and applying. `terraform apply -replace` "+
-		"and a `replace_triggered_by` trigger reach this same check first, because the provider cannot "+
-		"tell a replacement Terraform forces from an update.", id, hclQuote(current))
 }
 
 // flowMainNotListedDetail reports a main language missing from a configured language list. source

@@ -38,6 +38,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"maps"
 
 	"github.com/amazon-connect/terraform-provider-acxd/internal/client"
 	"github.com/hashicorp/terraform-plugin-framework/path"
@@ -628,6 +629,14 @@ func (r *liveSyncScriptResource) Update(ctx context.Context, req resource.Update
 	if err != nil {
 		resp.Diagnostics.AddError("Invalid acxd_live_sync_script configuration", err.Error())
 		return
+	}
+	// A PATCH without `metadata` keeps it, and null or {} is ignored; only both fields sent empty clear it.
+	if prior.Metadata != nil {
+		md := map[string]any{"path": "", "tags": []any{}}
+		if now, ok := body["metadata"].(map[string]any); ok {
+			maps.Copy(md, now)
+		}
+		body["metadata"] = md
 	}
 	c := scopedClient(r.c, m.WorkspaceID)
 	res, err := c.Do(ctx, "PATCH", "/sdk/live-sync-scripts/"+prior.ID.ValueString(), body)

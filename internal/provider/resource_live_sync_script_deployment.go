@@ -102,8 +102,10 @@ func (r *liveSyncScriptDeploymentResource) Schema(_ context.Context, _ resource.
 			},
 			"description": schema.StringAttribute{
 				Optional:            true,
-				MarkdownDescription: "Deployment description, up to 200 printable ASCII characters.",
+				Computed:            true,
+				MarkdownDescription: "Deployment description, up to 200 printable ASCII characters. Omit it to leave the current one alone. The API ignores a request to clear it, so `\"\"` on a deployment that has one fails at plan time.",
 				Validators:          []validator.String{stringMaxLen(200)},
+				PlanModifiers:       []planmodifier.String{nullOnCreate(), stringplanmodifier.UseStateForUnknown()},
 			},
 			"language_codes": schema.ListAttribute{
 				Optional:    true,
@@ -312,6 +314,11 @@ func (r *liveSyncScriptDeploymentResource) Read(ctx context.Context, req resourc
 	}
 	m.WorkspaceID = resolveWorkspaceID(c, m.WorkspaceID)
 	resp.Diagnostics.Append(resp.State.Set(ctx, &m)...)
+}
+
+// ModifyPlan refuses the one change the service would acknowledge and ignore.
+func (r *liveSyncScriptDeploymentResource) ModifyPlan(ctx context.Context, req resource.ModifyPlanRequest, resp *resource.ModifyPlanResponse) {
+	refuseIgnoredClear(ctx, req, &resp.Diagnostics, "description", "deployment", "", "live_sync_script_id", "environment", "workspace_id")
 }
 
 func (r *liveSyncScriptDeploymentResource) Update(ctx context.Context, req resource.UpdateRequest, resp *resource.UpdateResponse) {

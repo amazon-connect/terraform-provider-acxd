@@ -113,10 +113,10 @@ resource "acxd_guardrail" "outbound_pii" {
 
 ### Optional
 
-- `active` (Boolean) Whether the guardrail is enforced. Set false to stage a rule without applying it.
+- `active` (Boolean) Whether the guardrail is enforced. Set false to stage a rule without applying it. The service enforces a new guardrail when this is omitted; on an existing one, omitting it keeps the current setting.
 - `description` (String) Human description of what the guardrail protects against, max 100 characters.
 - `fallback_behavior` (Attributes) What the application does when a check fails or times out, so the guardrail cannot tell whether the message breaks a rule. Without one, the message goes through as if no rule had matched. Changed in place, refreshed on read and filled in by `terraform import`. Omit it to leave the current fallback alone, including one set in the console. Once declared, it sets all three fields: one it leaves out is removed. To go back to the default, set `type = "continue"`. A replacement (a `workspace_id` change) creates the guardrail from configuration alone. See [Configuring fallback behavior](https://docs.aws.amazon.com/connect/latest/adminguide/acxd-guardrails.html). (see [below for nested schema](#nestedatt--fallback_behavior))
-- `integration_type` (String) Integration backing an `llmJudge` detection, when not the managed ACXD one.
+- `integration_type` (String) Integration backing an `llmJudge` detection, when not the managed ACXD one. Omit it to leave the current setting alone.
 - `model_type` (String) The model an `llmJudge` detection uses, for example `anthropic.claude-haiku-5-5`. Omitted, the service chooses one on create, and an existing guardrail keeps its current model, including one set in the console. Changed in place. The service refuses a model it does not support.
 - `workspace_id` (String) Workspace this resource lives in, sent as `x-workspace-id`. Defaults to the provider's `workspace_id`; set it here to place this resource in a different workspace, which is how one configuration can span several — including a workspace created by `acxd_workspace` **in the same apply**.
 

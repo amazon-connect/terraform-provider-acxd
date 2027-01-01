@@ -96,11 +96,12 @@ func (r *knowledgeBaseResource) Schema(_ context.Context, _ resource.SchemaReque
 			},
 			"llm_json": schema.StringAttribute{
 				Optional:            true,
-				MarkdownDescription: "LLM config JSON: {integrationType, integrationName, modelName, region}. Refreshed on read for the keys you declare, so console edits show up in `terraform plan`.",
+				Computed:            true,
+				MarkdownDescription: "LLM config JSON: {integrationType, integrationName, modelName, region}. Refreshed on read for the keys you declare, so console edits show up in `terraform plan`. Omit it to leave the current config alone.",
 				// Read hydrates this, and the SDK re-serializes with its own key ordering —
 				// without semantic comparison every refresh would leave a byte-only diff
 				// that no apply can settle.
-				PlanModifiers: []planmodifier.String{jsonSemanticEquality{}},
+				PlanModifiers: []planmodifier.String{jsonSemanticEquality{}, nullOnCreate(), stringplanmodifier.UseStateForUnknown()},
 			},
 			"response": kbResponseSchema(),
 		},
@@ -270,6 +271,7 @@ func (r *knowledgeBaseResource) Update(ctx context.Context, req resource.UpdateR
 	}
 	// The response is CAPTURED now rather than discarded: the language attributes are Optional+Computed
 	// and the PATCH response is where their resolved values come from.
+	clearRemovedString(body, "description", m.Description, prior.Description)
 	res, err := c.Do(ctx, "PATCH", "/sdk/knowledge-bases/"+id, body)
 	if err != nil {
 		resp.Diagnostics.AddError("Update knowledge_base failed", err.Error())

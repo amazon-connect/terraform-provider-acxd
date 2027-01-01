@@ -397,8 +397,14 @@ func (r *slotTypeResource) Update(ctx context.Context, req resource.UpdateReques
 	if resp.Diagnostics.HasError() {
 		return
 	}
+	var prior slotTypeModelRes
+	resp.Diagnostics.Append(req.State.Get(ctx, &prior)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
 	c := scopedClient(r.c, m.WorkspaceID)
 	body := m.body()
+	clearRemovedString(body, "description", m.Description, prior.Description)
 	// The service replaces `values` wholesale, so read what it holds first and carry over the fields
 	// of each value this provider does not model. Without this, an update erased them (measured live
 	// 2026-12-22: choicePayload, skipTraining and skipTranslation all gone after adding a synonym). A

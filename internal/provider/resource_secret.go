@@ -100,8 +100,10 @@ func (r *secretResource) Schema(_ context.Context, _ resource.SchemaRequest, res
 			},
 			"description": schema.StringAttribute{
 				Optional: true,
+				Computed: true,
 				MarkdownDescription: "What the secret is for. Not sensitive and returned by the API, unlike `value` — " +
-					"so describe the credential here, never restate it.",
+					"so describe the credential here, never restate it. Omit it to leave the current one alone. The API ignores a request to clear it, so `\"\"` on a secret that has one fails at plan time.",
+				PlanModifiers: []planmodifier.String{nullOnCreate(), stringplanmodifier.UseStateForUnknown()},
 			},
 			// No framework Default: the write path OMITS isSensitive when the config does not
 			// set it, so the value that lands is the service's, not ours. Declaring a default
@@ -294,6 +296,11 @@ func (m *secretModel) hydrate(b map[string]any) {
 	if v, ok := b["isSensitive"].(bool); ok {
 		m.IsSensitive = types.BoolValue(v)
 	}
+}
+
+// ModifyPlan refuses the one change the service would acknowledge and ignore.
+func (r *secretResource) ModifyPlan(ctx context.Context, req resource.ModifyPlanRequest, resp *resource.ModifyPlanResponse) {
+	refuseIgnoredClear(ctx, req, &resp.Diagnostics, "description", "secret", "", "name", "workspace_id")
 }
 
 func (r *secretResource) Update(ctx context.Context, req resource.UpdateRequest, resp *resource.UpdateResponse) {

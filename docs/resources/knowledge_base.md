@@ -43,7 +43,7 @@ resource "acxd_knowledge_base" "support" {
 
 - `description` (String) Human description, max 200 characters. Refreshed on read, so a console edit shows up in `terraform plan`.
 - `language_codes` (List of String) Languages this knowledge base serves, e.g. `["en-US"]`. Needed for publication, as above. Server-defaulted, so it reads back populated.
-- `llm_json` (String) LLM config JSON: {integrationType, integrationName, modelName, region}. Refreshed on read for the keys you declare, so console edits show up in `terraform plan`.
+- `llm_json` (String) LLM config JSON: {integrationType, integrationName, modelName, region}. Refreshed on read for the keys you declare, so console edits show up in `terraform plan`. Omit it to leave the current config alone.
 - `main_language_code` (String) Primary language, e.g. `en-US`. **Set this if you publish the knowledge base**: publication requires a language, and a missing one surfaces only as an asynchronous `status: failed`. Server-defaulted, so it reads back populated.
 - `response` (Attributes) How the knowledge base answers (`response` in the API). Changed in place, refreshed on read and filled in by `terraform import`. Omit it, or any field in it, to keep the current value; a field set in the console is kept too. The API cannot clear these settings in place, so removing `response` from the configuration leaves them as they are. A replacement (a `type` or `workspace_id` change) creates the knowledge base from configuration alone, so declare the fields you rely on. (see [below for nested schema](#nestedatt--response))
 - `timeouts` (Attributes) Operation timeouts. Default for `delete` is 3m. (see [below for nested schema](#nestedatt--timeouts))

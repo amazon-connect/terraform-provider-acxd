@@ -109,14 +109,18 @@ func (r *roleResource) Schema(_ context.Context, _ resource.SchemaRequest, resp 
 			},
 			"type": schema.StringAttribute{
 				Optional: true,
+				Computed: true, // the service fills in `studio`
 				MarkdownDescription: "Product surface the role applies to: `studio`, `voicecompass` or " +
-					"`voiceinsights`. Every role on the account we tested is `studio`.",
-				Validators: []validator.String{stringOneOf(roleTypes...)},
+					"`voiceinsights`. The service assigns `studio` when it is omitted.",
+				Validators:    []validator.String{stringOneOf(roleTypes...)},
+				PlanModifiers: []planmodifier.String{stringplanmodifier.UseNonNullStateForUnknown()},
 			},
 			"description": schema.StringAttribute{
 				Optional:            true,
-				MarkdownDescription: "Human description, max 200 characters.",
+				Computed:            true,
+				MarkdownDescription: "Human description, max 200 characters. Omit it to leave the current one alone. The API ignores a request to clear it, so `\"\"` on a role that has one fails at plan time.",
 				Validators:          []validator.String{stringMaxLen(200)},
+				PlanModifiers:       []planmodifier.String{nullOnCreate(), stringplanmodifier.UseStateForUnknown()},
 			},
 			"permissions": schema.ListNestedAttribute{
 				Optional: true,
@@ -314,11 +318,16 @@ func hydrateRolePermissions(raw []any) []rolePermissionModel {
 // settleComputed nulls any Computed attribute the service did not report, because the framework
 // rejects an unknown value after apply.
 func (m *roleModel) settleComputed() {
-	for _, f := range []*types.String{&m.CreatedAt, &m.UpdatedAt, &m.UpdatedBy} {
+	for _, f := range []*types.String{&m.Type, &m.CreatedAt, &m.UpdatedAt, &m.UpdatedBy} {
 		if f.IsUnknown() {
 			*f = types.StringNull()
 		}
 	}
+}
+
+// ModifyPlan refuses the one change the service would acknowledge and ignore.
+func (r *roleResource) ModifyPlan(ctx context.Context, req resource.ModifyPlanRequest, resp *resource.ModifyPlanResponse) {
+	refuseIgnoredClear(ctx, req, &resp.Diagnostics, "description", "role", "")
 }
 
 func (r *roleResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {

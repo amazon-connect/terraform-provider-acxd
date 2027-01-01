@@ -140,7 +140,8 @@ func (r *workspaceResource) Schema(_ context.Context, _ resource.SchemaRequest, 
 				Optional:    true,
 				ElementType: types.StringType,
 				MarkdownDescription: "Free-form tags. A plain list of strings in this API, not key/value pairs " +
-					"(`WorkspaceTagList` is `list<String>`).",
+					"(`WorkspaceTagList` is `list<String>`). Omit it to leave tags set elsewhere alone; removing it " +
+					"after setting it here clears them.",
 			},
 			// UseStateForUnknown because a creation timestamp cannot change. Without it, every
 			// in-place update planned `created_at = "…" -> (known after apply)`, which is noise in
@@ -318,8 +319,10 @@ func (r *workspaceResource) Update(ctx context.Context, req resource.UpdateReque
 	if !m.Name.Equal(prior.Name) {
 		body["name"] = m.Name.ValueString()
 	}
-	if m.Tags != nil && !tagsEqual(m.Tags, prior.Tags) {
-		body["tags"] = tfStrings(m.Tags)
+	// Removing `tags` from a configuration that managed them clears them, as the plan shows. State
+	// holds tags only when a configuration set them, so tags set elsewhere are never touched.
+	if !tagsEqual(m.Tags, prior.Tags) {
+		body["tags"] = tfStringsOrEmpty(m.Tags)
 	}
 	if len(body) > 0 {
 		res, err := c.Do(ctx, "PATCH", "/sdk/workspaces/"+m.ID.ValueString(), body)

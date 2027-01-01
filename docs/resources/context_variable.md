@@ -48,9 +48,9 @@ resource "acxd_context_variable" "greeted" {
 
 ### Optional
 
-- `disallow_external_modification` (Boolean) When true, only the application may modify the value (not an external caller).
+- `disallow_external_modification` (Boolean) When true, only the application may modify the value (not an external caller). Omit it to leave the current setting alone; set `false` to turn it off.
 - `fields_json` (String, Sensitive, Deprecated) **Deprecated** — use the typed attributes. Remaining fields as a raw JSON object, merged into the request body. Marked sensitive: a free-form blob may carry anything.
-- `schema_json` (String) JSON Schema for the value, e.g. `jsonencode({ type = "string" })`. Free-form: the SDK models this as an open document.
+- `schema_json` (String) JSON Schema for the value, e.g. `jsonencode({ type = "string" })`. Free-form: the SDK models this as an open document. The service assigns `{"type":"string"}` to a new variable that omits it; on an existing one, omitting it keeps the current schema.
 - `type` (String) Variable type as the service reports it (e.g. `text`). Server-assigned when omitted.
 - `workspace_id` (String) Workspace this resource lives in, sent as `x-workspace-id`. Defaults to the provider's `workspace_id`; set it here to place this resource in a different workspace, which is how one configuration can span several — including a workspace created by `acxd_workspace` **in the same apply**.
 

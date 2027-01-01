@@ -130,13 +130,15 @@ func (r *dataRequestResource) Schema(_ context.Context, _ resource.SchemaRequest
 			},
 			"request_schema": schema.StringAttribute{
 				Optional:            true,
-				MarkdownDescription: "JSON Schema for the request payload, sent as written. Marking any property `isSensitive = true` redacts the logged request payload. On an existing data request, an `isSensitive` the configuration leaves out keeps the current value, including one set in the console.",
-				PlanModifiers:       []planmodifier.String{jsonSemanticEquality{}},
+				Computed:            true,
+				MarkdownDescription: "JSON Schema for the request payload, sent as written. Marking any property `isSensitive = true` redacts the logged request payload. On an existing data request, an `isSensitive` the configuration leaves out keeps the current value, including one set in the console. Omit it to leave the current schema alone. The API cannot remove a schema; to accept any object, set `jsonencode({ type = \"object\" })`.",
+				PlanModifiers:       []planmodifier.String{jsonSemanticEquality{}, nullOnCreate(), stringplanmodifier.UseStateForUnknown()},
 			},
 			"response_schema": schema.StringAttribute{
 				Optional:            true,
-				MarkdownDescription: "JSON Schema for the response, sent as written. Marking a property `isSensitive = true` redacts the logged response payload and that value wherever it is used later in the conversation. On an existing data request, an `isSensitive` the configuration leaves out keeps the current value, including one set in the console.",
-				PlanModifiers:       []planmodifier.String{jsonSemanticEquality{}},
+				Computed:            true,
+				MarkdownDescription: "JSON Schema for the response, sent as written. Marking a property `isSensitive = true` redacts the logged response payload and that value wherever it is used later in the conversation. On an existing data request, an `isSensitive` the configuration leaves out keeps the current value, including one set in the console. Omit it to leave the current schema alone. The API cannot remove a schema; to accept any object, set `jsonencode({ type = \"object\" })`.",
+				PlanModifiers:       []planmodifier.String{jsonSemanticEquality{}, nullOnCreate(), stringplanmodifier.UseStateForUnknown()},
 			},
 			// Optional+Computed with the server authoritative, like acxd_slot_type `sensitive`. The
 			// service stores a PATCH that leaves `sensitive` out as false (measured live 2026-12-04),
@@ -352,6 +354,14 @@ func (r *dataRequestResource) Update(ctx context.Context, req resource.UpdateReq
 	if err != nil {
 		resp.Diagnostics.AddError("Invalid data_request", err.Error())
 		return
+	}
+	// A schema the configuration omits is planned as the state's value, which holds only the keys once
+	// declared. Leave it out: the PATCH then keeps the service's own copy whole.
+	if cfg.RequestSchema.IsNull() {
+		delete(body, "requestSchema")
+	}
+	if cfg.ResponseSchema.IsNull() {
+		delete(body, "responseSchema")
 	}
 	keepHeaderSensitivity(body["webhook"], cur.Body["webhook"])
 	keepSchemaSensitivity(body["requestSchema"], cur.Body["requestSchema"])
