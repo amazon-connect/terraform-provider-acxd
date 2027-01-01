@@ -11,6 +11,31 @@ Renaming or retyping an attribute breaks existing state and is a major-version c
 
 ## [Unreleased]
 
+## [1.9.1] - 2027-01-01
+
+### Fixed
+
+- Removing an optional attribute from a configuration now settles. The plan used to show the removal, the apply
+  reported success, the service kept the value, and the next plan showed the same removal again.
+  - These are now cleared, as the plan says: `description` on `acxd_application`, `acxd_guardrail`,
+    `acxd_knowledge_base` and `acxd_slot_type`; `tags` on `acxd_knowledge_base_article` and `acxd_workspace`;
+    `metadata` on `acxd_live_sync_script`; `customer_metadata_json` on `acxd_knowledge_base_document`.
+  - The API cannot clear these, so omitting one now keeps the current value and plans no change: `description` on
+    `acxd_flow`, `acxd_role`, `acxd_secret`, `acxd_application_deployment` and `acxd_live_sync_script_deployment`;
+    `request_schema` and `response_schema` on `acxd_data_request`; `schema_json` on `acxd_context_variable`.
+    Setting one to `""` where a value exists fails at plan time and says why. On `acxd_application_deployment`, each
+    apply of the repeated removal redeployed the build.
+  - These also keep the current value when omitted, and state now shows it: `active` and `integration_type` on
+    `acxd_guardrail`, `disallow_external_modification` on `acxd_context_variable`, `llm_json` on
+    `acxd_knowledge_base`. Removing `active = false` used to show the setting going away while the guardrail stayed
+    off. Set `active = true` to turn it on.
+- `acxd_role` without `type` can be created again. The service now assigns `studio`, and the apply failed with
+  "Provider produced inconsistent result after apply".
+- `acxd_context_variable` without `schema_json` no longer plans a change on every run. The service assigns a schema,
+  and the provider planned its removal.
+- `acxd_flow.ai_description = ""` clears the AI description in place. The provider refused it, because the service used
+  to ignore it.
+
 ## [1.9.0] - 2026-12-31
 
 ### Added

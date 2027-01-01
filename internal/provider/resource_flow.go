@@ -143,19 +143,24 @@ func (r *flowResource) Schema(_ context.Context, _ resource.SchemaRequest, resp 
 					"same apply.",
 				PlanModifiers: []planmodifier.String{stringplanmodifier.RequiresReplace()},
 			},
-			"description": schema.StringAttribute{Optional: true, MarkdownDescription: "Human description. Changed in place by a `PATCH`. Refreshed on read, so a console edit shows up in `terraform plan`."},
+			"description": schema.StringAttribute{
+				Optional: true,
+				Computed: true,
+				MarkdownDescription: "Human description. Changed in place by a `PATCH` and refreshed on read, so a console edit to a description set here shows up in `terraform plan`. " +
+					"Omit it to leave the flow's current description alone. The API ignores a request to clear it, so `\"\"` on a flow that has one fails at plan time, unless the plan replaces the flow. " +
+					"A replacement creates the new flow with the description set here, or none.",
+				PlanModifiers: []planmodifier.String{nullOnCreate(), stringplanmodifier.UseStateForUnknown()},
+			},
 			"ai_description": schema.StringAttribute{
 				Optional: true,
 				Computed: true,
 				// In place only, deliberately: changing the AI description must never re-create a
-				// flow, and clearing one is refused at plan time instead (ModifyPlan), because the API
-				// acknowledges a clear and ignores it. No length validator: the limit lives in the
-				// Smithy model, which is not in this repo.
+				// flow. No length validator: the limit lives in the Smithy model, which is not in this
+				// repo.
 				PlanModifiers: []planmodifier.String{stringplanmodifier.UseStateForUnknown()},
 				MarkdownDescription: "The flow's AI description. The ACXD console's Routing panel says a flow is matched to a user's utterance by this text. " +
 					"Sent on create and changed in place by a `PATCH`; refreshed on read, so a console edit shows up in `terraform plan`, and filled in by `terraform import`. " +
-					"Omit it to leave the flow's current AI description alone. " +
-					"ACXD cannot clear an AI description in place (a `PATCH` with `\"\"` or `null` succeeds and changes nothing), so `\"\"` means \"create this flow without one\": it applies when the flow is created or replaced, and on a flow that already has one it fails at plan time rather than report a change that did not happen. " +
+					"Omit it to leave the flow's current AI description alone; set it to `\"\"` to clear it. " +
 					"A replacement creates the new flow from configuration alone, so a plan that would replace a flow with an AI description this configuration does not set fails and prints the line to add. " +
 					"A replacement forced by `terraform apply -replace`, `replace_triggered_by` or a taint is not seen by that check, so declare `ai_description` on any flow that uses `replace_triggered_by`.",
 			},
@@ -699,10 +704,10 @@ func (r *flowResource) Update(ctx context.Context, req resource.UpdateRequest, r
 	// `languageCodes = [main]`, which reset every other language the flow served; the plan now
 	// carries the derived list instead (ModifyPlan, deriveLanguageCodes).
 	//
-	// An in-place clear of `ai_description` is never sent. A PATCH with "" or null returns success
-	// and the value reads back unchanged (verified live on 2026-11-02, one raw PATCH of each), so
-	// sending one would report a change that did not happen. ModifyPlan refuses it at plan time, and
-	// flowPatchBody refuses it again here for a value that was unknown until apply.
+	// An in-place clear of `ai_description` is sent as "", which the service applies (measured live
+	// 2026-12-31; until some time after 2026-11-02 it answered 200 and kept the value, and null still
+	// does that). A clear of `description` is never sent, because there both are ignored: ModifyPlan
+	// refuses it, and flowPatchBody refuses it again here for a value that was unknown until apply.
 	//
 	// STILL UNVERIFIED: whether an application containing a flow whose `untrained` was PATCHed
 	// then BUILDS correctly. `untrained` drives the Lex NLU training step, and this repo has seen
@@ -773,8 +778,14 @@ func (e *flowPatchError) Error() string { return e.summary }
 // pin it directly.
 func flowPatchBody(m, prior flowModel) (map[string]any, error) {
 	body := map[string]any{}
-	if !m.Description.Equal(prior.Description) {
-		body["description"] = m.Description.ValueString()
+	if isKnown(m.Description) && !m.Description.Equal(prior.Description) {
+		switch v := m.Description.ValueString(); {
+		case v != "":
+			body["description"] = v
+		case prior.Description.ValueString() != "":
+			return nil, &flowPatchError{attr: "description", summary: ignoredClearSummary("description"),
+				detail: ignoredClearDetail("description", "flow", "")}
+		}
 	}
 	if !m.Untrained.Equal(prior.Untrained) && isKnown(m.Untrained) {
 		body["untrained"] = m.Untrained.ValueBool()
@@ -804,17 +815,8 @@ func flowPatchBody(m, prior flowModel) (map[string]any, error) {
 	}
 
 	if isKnown(m.AIDescription) && !m.AIDescription.Equal(prior.AIDescription) {
-		switch v := m.AIDescription.ValueString(); {
-		case v == "" && isKnown(prior.AIDescription) && prior.AIDescription.ValueString() != "":
-			return nil, &flowPatchError{attr: "ai_description", summary: flowAIClearSummary,
-				detail: fmt.Sprintf("`ai_description` resolved to `\"\"` during apply, on flow %q, which has "+
-					"an AI description. The ACXD API cannot clear one in place (a `PATCH` with `\"\"` returns "+
-					"success and changes nothing), so this update stops instead of reporting a change that "+
-					"did not happen, and nothing was sent. `ai_description = \"\"` takes effect only when a "+
-					"flow is created.", m.FlowID.ValueString())}
-		case v == "":
-			// null to "": the flow has no AI description, and "" asks for none. Nothing to send.
-		default:
+		// null to "" sends nothing: the flow has no AI description, and "" asks for none.
+		if v := m.AIDescription.ValueString(); v != "" || prior.AIDescription.ValueString() != "" {
 			body["aiDescription"] = v
 		}
 	}

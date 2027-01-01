@@ -400,15 +400,24 @@ func TestFlowModifyPlan(t *testing.T) {
 		"nodes_json": tfString(planNodesBefore),
 		"slot_types": slots(tftypes.NewValue(tftypes.Bool, nil)),
 	}
-	t.Run("an in-place clear is refused at plan time", func(t *testing.T) {
-		state := with(adopted, map[string]tftypes.Value{"ai_description": tfString("x")})
-		cfg := with(inPlaceCfg, map[string]tftypes.Value{"ai_description": tfString("")})
-		plan := with(state, map[string]tftypes.Value{"ai_description": tfString("")})
+	// The service applies a clear of the AI description and ignores one of the description.
+	t.Run("an AI description clears in place, a description does not", func(t *testing.T) {
+		state := with(adopted, map[string]tftypes.Value{"ai_description": tfString("x"), "description": tfString("d")})
+		emptied := func(attr string) (cfg, plan map[string]tftypes.Value) {
+			empty := map[string]tftypes.Value{attr: tfString("")}
+			return with(inPlaceCfg, empty), with(state, empty)
+		}
+		cfg, plan := emptied("ai_description")
+		noDiags(t, runModifyPlan(t, cfg, plan, state).Diagnostics)
+
+		cfg, plan = emptied("description")
 		d := onlyError(t, runModifyPlan(t, cfg, plan, state).Diagnostics)
-		if d.Summary() != flowAIClearSummary || !diagOnPath(diag.Diagnostics{d}, path.Root("ai_description")) {
+		if d.Summary() != ignoredClearSummary("description") || !diagOnPath(diag.Diagnostics{d}, path.Root("description")) {
 			t.Errorf("diagnostic = %v", d)
 		}
-		wantContains(t, d.Detail(), `ai_description = "x"`, "terraform taint")
+		// A flow without one has nothing to clear.
+		bare := with(state, map[string]tftypes.Value{"description": tfString("")})
+		noDiags(t, runModifyPlan(t, cfg, plan, bare).Diagnostics)
 	})
 
 	t.Run("a flow without an AI description plans null, not unknown", func(t *testing.T) {

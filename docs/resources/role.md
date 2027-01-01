@@ -70,9 +70,9 @@ resource "acxd_role" "placeholder" {
 ### Optional
 
 - `condition_catalog_json` (String) `conditionCatalog` as a JSON array string. Kept as JSON on purpose: `RoleConditionCatalogEntry` nests `RoleConditions` → `RoleCondition` → `RoleConditionOperand`, which Terraform's type system cannot express — the same reason `acxd_guardrail.behavior_json` and `acxd_modality.properties_json` are JSON. Drift inside this subtree is not detected.
-- `description` (String) Human description, max 200 characters.
+- `description` (String) Human description, max 200 characters. Omit it to leave the current one alone. The API ignores a request to clear it, so `""` on a role that has one fails at plan time.
 - `permissions` (Attributes List) Permission grants. Omit for a role with none — the built-in `ReadOnlyAnalyst` legitimately returns an empty list, so empty is a real state rather than a read failure. (see [below for nested schema](#nestedatt--permissions))
-- `type` (String) Product surface the role applies to: `studio`, `voicecompass` or `voiceinsights`. Every role on the account we tested is `studio`.
+- `type` (String) Product surface the role applies to: `studio`, `voicecompass` or `voiceinsights`. The service assigns `studio` when it is omitted.
 - `workspace_id` (String) Workspace whose id this role's requests carry as `x-workspace-id`. Defaults to the provider's `workspace_id`. A role belongs to the account, not to a workspace, so this does not place it anywhere, and changing it updates state in place with no API call.
 
 Set it when plans run with a token scoped to one workspace, such as a least-privilege plan token. Such a token is refused with `401` on any request that carries no `x-workspace-id`, and with neither this nor the provider's `workspace_id` set, none is sent.

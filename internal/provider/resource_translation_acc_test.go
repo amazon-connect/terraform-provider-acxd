@@ -171,8 +171,10 @@ func expectTranslationContains(name string, want ...string) resource.TestCheckFu
 // translationsCleared is the destroy check the probe table leaves to this test: a destroyed
 // translation reads back empty, or its resource is gone and the service answers 404.
 func translationsCleared(s *terraform.State) error {
-	for _, rs := range s.RootModule().Resources {
-		if rs.Type != "acxd_translation" {
+	for name, rs := range s.RootModule().Resources {
+		// A data source reads text this test did not write: the flow's own, which goes with the flow, a
+		// moment after it.
+		if rs.Type != "acxd_translation" || strings.HasPrefix(name, "data.") {
 			continue
 		}
 		a := rs.Primary.Attributes

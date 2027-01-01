@@ -275,7 +275,12 @@ func (r *kbArticleResource) Update(ctx context.Context, req resource.UpdateReque
 		resp.Diagnostics.AddError("Update article failed", "no article id in state; cannot PATCH")
 		return
 	}
-	if _, err := c.Do(ctx, "PATCH", r.base(&m)+"/"+id, m.body()); err != nil {
+	body := m.body()
+	// body() omits an empty list, which a PATCH reads as "keep"; `[]` is what clears it.
+	if len(m.Tags) == 0 && len(prior.Tags) > 0 {
+		body["tags"] = []any{}
+	}
+	if _, err := c.Do(ctx, "PATCH", r.base(&m)+"/"+id, body); err != nil {
 		resp.Diagnostics.AddError("Update article failed", err.Error())
 		return
 	}

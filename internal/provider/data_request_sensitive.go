@@ -138,6 +138,10 @@ func (r *dataRequestResource) ModifyPlan(ctx context.Context, req resource.Modif
 		planOmittedFlagAsFalse(ctx, req, resp, "sensitive") // a create, including the create half of a replacement
 		return
 	}
+	for _, attr := range []string{"request_schema", "response_schema"} {
+		refuseIgnoredClear(ctx, req, &resp.Diagnostics, attr, "data request",
+			"To accept any object, set it to `jsonencode({ type = \"object\" })`.", "workspace_id")
+	}
 	var planWS, stateWS, id types.String
 	var cfgSensitive, stateSensitive types.Bool
 	d := &resp.Diagnostics

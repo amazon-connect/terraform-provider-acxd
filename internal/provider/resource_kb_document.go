@@ -149,11 +149,15 @@ func (m *kbDocumentModel) body() (map[string]any, error) {
 }
 
 // put registers (or re-registers) the document. PutKnowledgeBaseDocument is
-// @idempotent, so Create and Update share it.
-func (r *kbDocumentResource) put(ctx context.Context, m *kbDocumentModel) error {
+// @idempotent, so Create and Update share it. prior is the zero model on a create.
+func (r *kbDocumentResource) put(ctx context.Context, m *kbDocumentModel, prior kbDocumentModel) error {
 	body, err := m.body()
 	if err != nil {
 		return err
+	}
+	// A PUT without customerMetadata keeps it, and null is ignored; `{}` is what clears it.
+	if _, set := body["customerMetadata"]; !set && prior.MetadataJSON.ValueString() != "" {
+		body["customerMetadata"] = map[string]any{}
 	}
 	res, err := scopedClient(r.c, m.WorkspaceID).Do(ctx, "PUT", r.itemPath(m), body)
 	if err != nil {
@@ -183,7 +187,7 @@ func (r *kbDocumentResource) Create(ctx context.Context, req resource.CreateRequ
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	if err := r.put(ctx, &m); err != nil {
+	if err := r.put(ctx, &m, kbDocumentModel{}); err != nil {
 		resp.Diagnostics.AddError("Create knowledge_base_document failed", err.Error())
 		return
 	}
@@ -259,7 +263,10 @@ func (r *kbDocumentResource) Read(ctx context.Context, req resource.ReadRequest,
 	// defaults still cannot manufacture a permanent diff.
 	m.ContentType = refreshOptionalString(m.ContentType, sum["contentType"])
 	if m.MetadataJSON.IsNull() || m.MetadataJSON.ValueString() == "" {
-		m.MetadataJSON = sdkJSONString(sum["customerMetadata"]) // import: take it verbatim
+		// Import: take it verbatim. An empty object is what clearing it leaves behind, and means unset.
+		if md, ok := sum["customerMetadata"].(map[string]any); !ok || len(md) > 0 {
+			m.MetadataJSON = sdkJSONString(sum["customerMetadata"])
+		}
 	} else {
 		m.MetadataJSON = refreshDeclaredJSON(m.MetadataJSON, sum["customerMetadata"])
 	}
@@ -286,7 +293,7 @@ func (r *kbDocumentResource) Update(ctx context.Context, req resource.UpdateRequ
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	if err := r.put(ctx, &m); err != nil {
+	if err := r.put(ctx, &m, prior); err != nil {
 		resp.Diagnostics.AddError("Update knowledge_base_document failed", err.Error())
 		return
 	}

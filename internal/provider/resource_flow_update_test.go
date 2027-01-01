@@ -184,7 +184,7 @@ func TestFlowUpdateCoversEveryConfigurableAttribute(t *testing.T) {
 		"description":        "PATCH",
 		"untrained":          "PATCH",
 		"main_language_code": "PATCH",
-		"ai_description":     "PATCH (an in-place clear is refused at plan time)",
+		"ai_description":     "PATCH",
 		"language_codes":     "PATCH (with mainLanguageCode)",
 		"metadata":           "PATCH",
 		"context_variables":  "PATCH",
@@ -259,12 +259,19 @@ func TestFlowPatchBody(t *testing.T) {
 			t.Errorf("body = %#v, err = %v; want nothing sent: the flow has no AI description to clear", body, err)
 		}
 	})
-	t.Run("an in-place clear is refused", func(t *testing.T) {
-		_, err := flowPatchBody(withAI(base, types.StringValue("")), withAI(base, types.StringValue("x")))
+	t.Run("an AI description clear is sent as an empty string", func(t *testing.T) {
+		body, err := flowPatchBody(withAI(base, types.StringValue("")), withAI(base, types.StringValue("x")))
+		if err != nil || !reflect.DeepEqual(body, map[string]any{"aiDescription": ""}) {
+			t.Errorf("body = %#v, err = %v; want aiDescription \"\"", body, err)
+		}
+	})
+	t.Run("a description clear is refused", func(t *testing.T) {
+		plan := base
+		plan.Description = types.StringValue("")
+		_, err := flowPatchBody(plan, base)
 		var pe *flowPatchError
-		if !errors.As(err, &pe) || pe.attr != "ai_description" || pe.summary != flowAIClearSummary ||
-			!strings.Contains(pe.detail, "nothing was sent") {
-			t.Errorf("err = %#v, want the in-place clear refusal on ai_description", err)
+		if !errors.As(err, &pe) || pe.attr != "description" || pe.summary != ignoredClearSummary("description") {
+			t.Errorf("err = %#v, want the refusal on description", err)
 		}
 	})
 	t.Run("adding a language sends the pair", func(t *testing.T) {
@@ -384,13 +391,12 @@ func TestFlowUpdate_ThroughTheRealUpdate(t *testing.T) {
 			t.Errorf("state language_codes = %v, want [en-GB fr-CA]", got)
 		}
 	})
-	t.Run("an in-place clear stops before the PATCH", func(t *testing.T) {
+	t.Run("a description clear stops before the PATCH", func(t *testing.T) {
 		prior := flowFixture("same", true, "en-US")
-		prior.AIDescription = types.StringValue("a")
 		plan := prior
-		plan.AIDescription = types.StringValue("")
+		plan.Description = types.StringValue("")
 		resp, patches := run(t, plan, prior)
-		if !resp.Diagnostics.HasError() || resp.Diagnostics[0].Summary() != flowAIClearSummary {
+		if !resp.Diagnostics.HasError() || resp.Diagnostics[0].Summary() != ignoredClearSummary("description") {
 			t.Errorf("diagnostics = %v, want the in-place clear refusal", resp.Diagnostics)
 		}
 		if len(patches) != 0 {

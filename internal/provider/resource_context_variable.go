@@ -12,6 +12,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/boolplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/types"
@@ -77,16 +78,21 @@ func (r *contextAttributeResource) Schema(_ context.Context, _ resource.SchemaRe
 			},
 			"schema_json": schema.StringAttribute{
 				Optional: true,
+				// Computed because the service fills in `{"type":"string"}` when none is sent, and cannot
+				// remove one. Without it, every variable that set no schema planned its removal forever.
+				Computed: true,
 				// Smithy models this as `Document` — an open JSON value — so it stays a
 				// JSON string by design.
 				// NOT Sensitive: this declares the SHAPE of a value ("type": "string"), never
 				// a value, so keeping it visible makes diffs readable at no security cost.
-				MarkdownDescription: "JSON Schema for the value, e.g. `jsonencode({ type = \"string\" })`. Free-form: the SDK models this as an open document.",
-				PlanModifiers:       []planmodifier.String{jsonSemanticEquality{}},
+				MarkdownDescription: "JSON Schema for the value, e.g. `jsonencode({ type = \"string\" })`. Free-form: the SDK models this as an open document. The service assigns `{\"type\":\"string\"}` to a new variable that omits it; on an existing one, omitting it keeps the current schema.",
+				PlanModifiers:       []planmodifier.String{jsonSemanticEquality{}, stringplanmodifier.UseStateForUnknown()},
 			},
 			"disallow_external_modification": schema.BoolAttribute{
 				Optional:            true,
-				MarkdownDescription: "When true, only the application may modify the value (not an external caller).",
+				Computed:            true,
+				MarkdownDescription: "When true, only the application may modify the value (not an external caller). Omit it to leave the current setting alone; set `false` to turn it off.",
+				PlanModifiers:       []planmodifier.Bool{boolplanmodifier.UseStateForUnknown()},
 			},
 			"fields_json": schema.StringAttribute{
 				Optional:           true,
@@ -172,10 +178,32 @@ func (m *contextAttributeModel) body() (map[string]any, error) {
 		}
 		out["schema"] = sc
 	}
-	if !m.DisallowExternalModification.IsNull() {
-		out["disallowExternalModification"] = m.DisallowExternalModification.ValueBool()
-	}
+	putBoolIfSet(out, "disallowExternalModification", m.DisallowExternalModification)
 	return out, nil
+}
+
+// settleComputed resolves what the plan left unknown from a write's response, or null: the framework
+// rejects an unknown value after apply. With `fields_json` in charge the schema stays null, since that
+// blob is sensitive and `schema_json` is not.
+func (m *contextAttributeModel) settleComputed(b map[string]any) {
+	if m.Type.IsNull() || m.Type.IsUnknown() {
+		m.Type = types.StringValue("text") // what the service reports for a plain value
+		if v, ok := b["type"].(string); ok && v != "" {
+			m.Type = types.StringValue(v)
+		}
+	}
+	if m.SchemaJSON.IsUnknown() {
+		m.SchemaJSON = types.StringNull()
+		if !m.jsonSet() {
+			m.SchemaJSON = sdkJSONString(b["schema"])
+		}
+	}
+	if m.DisallowExternalModification.IsUnknown() {
+		m.DisallowExternalModification = types.BoolNull()
+		if v, ok := b["disallowExternalModification"].(bool); ok {
+			m.DisallowExternalModification = types.BoolValue(v)
+		}
+	}
 }
 
 func (r *contextAttributeResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {
@@ -190,16 +218,13 @@ func (r *contextAttributeResource) Create(ctx context.Context, req resource.Crea
 		resp.Diagnostics.AddError("Invalid context_attribute", err.Error())
 		return
 	}
-	if _, err := c.Do(ctx, "POST", "/sdk/context-variables", body); err != nil {
+	res, err := c.Do(ctx, "POST", "/sdk/context-variables", body)
+	if err != nil {
 		resp.Diagnostics.AddError("Create context_attribute failed", err.Error())
 		return
 	}
 	m.ID = m.Name
-	// `type` is Computed: it must never be left unknown after apply or the framework
-	// rejects the result. The server echoes "text" for a plain value.
-	if m.Type.IsNull() || m.Type.IsUnknown() {
-		m.Type = types.StringValue("text")
-	}
+	m.settleComputed(res.Body)
 	m.WorkspaceID = resolveWorkspaceID(c, m.WorkspaceID)
 	resp.Diagnostics.Append(resp.State.Set(ctx, &m)...)
 }
@@ -288,9 +313,17 @@ func (m *contextAttributeModel) hydrate(b map[string]any) {
 			}
 		}
 	}
-	if v, ok := b["disallowExternalModification"].(bool); ok && !m.DisallowExternalModification.IsNull() {
+	// The service leaves the flag out until something sets it, so an unset one stays null.
+	if v, ok := b["disallowExternalModification"].(bool); ok && (v || !m.DisallowExternalModification.IsNull()) {
 		m.DisallowExternalModification = types.BoolValue(v)
 	}
+}
+
+// ModifyPlan refuses the one change the service cannot make: `schema_json = ""` on a variable that has a
+// schema, which body() leaves out.
+func (r *contextAttributeResource) ModifyPlan(ctx context.Context, req resource.ModifyPlanRequest, resp *resource.ModifyPlanResponse) {
+	refuseIgnoredClear(ctx, req, &resp.Diagnostics, "schema_json", "context variable",
+		"The service's own default is `jsonencode({ type = \"string\" })`.", "name", "workspace_id")
 }
 
 func (r *contextAttributeResource) Update(ctx context.Context, req resource.UpdateRequest, resp *resource.UpdateResponse) {
@@ -300,20 +333,27 @@ func (r *contextAttributeResource) Update(ctx context.Context, req resource.Upda
 		return
 	}
 	c := scopedClient(r.c, m.WorkspaceID)
-	body, err := m.body()
+	// Send only what the configuration sets: the plan carries the state's value for an omitted one.
+	var cfg contextAttributeModel
+	resp.Diagnostics.Append(req.Config.Get(ctx, &cfg)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+	send := m
+	send.SchemaJSON, send.DisallowExternalModification = cfg.SchemaJSON, cfg.DisallowExternalModification
+	body, err := send.body()
 	if err != nil {
 		resp.Diagnostics.AddError("Invalid context_attribute", err.Error())
 		return
 	}
 	delete(body, "name") // the identifier lives in the path, not the PATCH body
-	if _, err := c.Do(ctx, "PATCH", "/sdk/context-variables/"+m.Name.ValueString(), body); err != nil {
+	res, err := c.Do(ctx, "PATCH", "/sdk/context-variables/"+m.Name.ValueString(), body)
+	if err != nil {
 		resp.Diagnostics.AddError("Update context_attribute failed", err.Error())
 		return
 	}
 	m.ID = m.Name
-	if m.Type.IsNull() || m.Type.IsUnknown() {
-		m.Type = types.StringValue("text")
-	}
+	m.settleComputed(res.Body)
 	m.WorkspaceID = resolveWorkspaceID(c, m.WorkspaceID)
 	resp.Diagnostics.Append(resp.State.Set(ctx, &m)...)
 }

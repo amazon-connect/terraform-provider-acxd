@@ -688,6 +688,7 @@ func (r *applicationResource) Update(ctx context.Context, req resource.UpdateReq
 		resp.Diagnostics.AddError("Update application failed", "no application id in state; cannot PATCH")
 		return
 	}
+	clearRemovedString(body, "description", m.Description, prior.Description)
 	if _, err := c.Do(ctx, "PATCH", "/sdk/applications/"+id, body); err != nil {
 		resp.Diagnostics.AddError("Update application failed", err.Error())
 		return

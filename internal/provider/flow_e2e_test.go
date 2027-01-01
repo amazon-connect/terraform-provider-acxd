@@ -38,8 +38,8 @@ import (
 // not documented guarantees.
 
 // fakeFlows is an in-memory /sdk/flows that behaves like the live one where it matters here: a POST
-// for a held id is a 409, GET omits aiDescription when it is unset, and a PATCH carrying an
-// aiDescription of "" or null is acknowledged and ignored.
+// for a held id is a 409, GET omits aiDescription when it is unset, and a PATCH acknowledges and
+// ignores a null, and a description of "".
 type fakeFlows struct {
 	mu      sync.Mutex
 	flows   map[string]map[string]any
@@ -87,7 +87,7 @@ func (f *fakeFlows) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		_ = json.Unmarshal(raw, &patch)
 		f.patches = append(f.patches, patch)
 		for k, v := range patch {
-			if k == "aiDescription" && (v == nil || v == "") {
+			if v == nil || (k == "description" && v == "") {
 				continue // acknowledged and ignored, as live
 			}
 			stored[k] = v

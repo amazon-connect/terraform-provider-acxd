@@ -45,7 +45,7 @@ resource "acxd_live_sync_script_deployment" "production" {
 ### Optional
 
 - `analytics_tags` (List of String) Analytics tag names to attach to traffic from this deployment.
-- `description` (String) Deployment description, up to 200 printable ASCII characters.
+- `description` (String) Deployment description, up to 200 printable ASCII characters. Omit it to leave the current one alone. The API ignores a request to clear it, so `""` on a deployment that has one fails at plan time.
 - `language_codes` (List of String) Languages this deployment serves, e.g. `["en-US"]`. Must be a subset of the ones the build was created with.
 - `workspace_id` (String) Workspace this resource lives in, sent as `x-workspace-id`. Defaults to the provider's `workspace_id`; set it here to place this resource in a different workspace, which is how one configuration can span several — including a workspace created by `acxd_workspace` **in the same apply**.
 

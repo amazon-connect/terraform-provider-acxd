@@ -13,6 +13,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/boolplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
@@ -127,12 +128,19 @@ func (r *guardrailResource) Schema(_ context.Context, _ resource.SchemaRequest, 
 				MarkdownDescription: "Human description of what the guardrail protects against, max 100 characters.",
 			},
 			"active": schema.BoolAttribute{
-				Optional:            true,
-				MarkdownDescription: "Whether the guardrail is enforced. Set false to stage a rule without applying it.",
+				Optional: true,
+				Computed: true,
+				// Computed so that removing it says what happens: the service keeps the flag, and the plan
+				// used to claim `false -> null` while the guardrail stayed off.
+				MarkdownDescription: "Whether the guardrail is enforced. Set false to stage a rule without applying it. " +
+					"The service enforces a new guardrail when this is omitted; on an existing one, omitting it keeps the current setting.",
+				PlanModifiers: []planmodifier.Bool{boolplanmodifier.UseStateForUnknown()},
 			},
 			"integration_type": schema.StringAttribute{
 				Optional:            true,
-				MarkdownDescription: "Integration backing an `llmJudge` detection, when not the managed ACXD one.",
+				Computed:            true,
+				MarkdownDescription: "Integration backing an `llmJudge` detection, when not the managed ACXD one. Omit it to leave the current setting alone.",
+				PlanModifiers:       []planmodifier.String{nullOnCreate(), stringplanmodifier.UseStateForUnknown()},
 			},
 			"model_type": schema.StringAttribute{
 				Optional:   true,
@@ -445,6 +453,12 @@ func (m *guardrailModel) body() (map[string]any, error) {
 
 // resolveServerFields settles what the plan left unknown from a write's response, or null.
 func (m *guardrailModel) resolveServerFields(b map[string]any) {
+	if m.Active.IsUnknown() {
+		m.Active = types.BoolNull()
+		if v, ok := b["active"].(bool); ok {
+			m.Active = types.BoolValue(v)
+		}
+	}
 	if m.ModelType.IsUnknown() {
 		m.ModelType = refreshKeyedString(types.StringNull(), b["modelType"])
 	}
@@ -577,7 +591,7 @@ func (m *guardrailModel) hydrate(b map[string]any) {
 	m.IntegrationType = refreshOptionalString(m.IntegrationType, b["integrationType"])
 	m.ModelType = refreshKeyedString(types.StringNull(), b["modelType"])
 	m.Fallback = guardrailFallbackFromWire(m.Fallback, b["fallbackBehavior"])
-	if v, ok := b["active"].(bool); ok && (!m.Active.IsNull() || isImport) {
+	if v, ok := b["active"].(bool); ok {
 		m.Active = types.BoolValue(v)
 	}
 
@@ -725,6 +739,7 @@ func (r *guardrailResource) Update(ctx context.Context, req resource.UpdateReque
 		out, _ := body["rules"].([]any)
 		keepUnmodeledKeys(out, heldRules, "name", guardrailRuleInputFields, "description")
 	}
+	clearRemovedString(body, "description", m.Description, prior.Description)
 	res, err := c.Do(ctx, "PATCH", "/sdk/guardrails/"+id, body)
 	if err != nil {
 		resp.Diagnostics.AddError("Update guardrail failed", err.Error())

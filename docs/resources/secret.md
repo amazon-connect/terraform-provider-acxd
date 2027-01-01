@@ -48,7 +48,7 @@ resource "acxd_secret" "policy_api" {
 
 > **NOTE**: [Write-only arguments](https://developer.hashicorp.com/terraform/language/resources/ephemeral#write-only-arguments) are supported in Terraform 1.11 and later.
 
-- `description` (String) What the secret is for. Not sensitive and returned by the API, unlike `value` — so describe the credential here, never restate it.
+- `description` (String) What the secret is for. Not sensitive and returned by the API, unlike `value` — so describe the credential here, never restate it. Omit it to leave the current one alone. The API ignores a request to clear it, so `""` on a secret that has one fails at plan time.
 - `is_sensitive` (Boolean) Service-side sensitivity flag (controls redaction in ACXD's own logs). Assigned by the service when omitted, and read back from the write response rather than assumed. Independent of Terraform's `Sensitive`, which only governs CLI output.
 - `value` (String, Sensitive) The secret value. Set exactly one of `value` and `value_wo`; prefer `value_wo`. Sensitive, so redacted in CLI output, but **stored in state in cleartext**. The API never returns it, so the provider cannot detect out-of-band changes to the value.
 - `value_wo` (String, Sensitive, [Write-only](https://developer.hashicorp.com/terraform/language/resources/ephemeral#write-only-arguments)) The secret value, as a **write-only** argument (Terraform 1.11 or later): Terraform never stores it in plan or state. Set exactly one of `value` and `value_wo`. A change to it alone does not show in a plan; change `value_wo_version` to send a new value.
