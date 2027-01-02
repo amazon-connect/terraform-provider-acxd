@@ -11,6 +11,18 @@ Renaming or retyping an attribute breaks existing state and is a major-version c
 
 ## [Unreleased]
 
+## [1.9.2] - 2027-01-01
+
+### Fixed
+
+- `acxd_context_variable`: creating or updating several at once no longer loses some of them. The service reports
+  success for context variable writes that overlap but stores only some, so the apply succeeded and the next plan
+  created or changed the missing ones again. The provider now writes them one at a time.
+- An apply no longer fails with `409 The item was modified concurrently; please retry.` or `429 Too Many Requests`
+  because Terraform writes several resources at once. The provider retried these only for flows and slot types. It
+  now retries them for every create, update and delete, because the service stores nothing when it gives either
+  answer.
+
 ## [1.9.1] - 2027-01-01
 
 ### Fixed

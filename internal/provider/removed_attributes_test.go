@@ -89,8 +89,6 @@ resource "acxd_knowledge_base" "docs" {
   type               = "documents"
   main_language_code = "en-US"
   language_codes     = ["en-US"]
-  # Not in parallel with the other one: the service refuses some concurrent creates of one type (409).
-  depends_on = [acxd_knowledge_base.t]
 }
 resource "acxd_knowledge_base_document" "t" {
   knowledge_base_id = acxd_knowledge_base.docs.id
@@ -235,7 +233,7 @@ var (
 		"applications": "applicationId", "guardrails": "guardrailId", "knowledge-bases": "knowledgeBaseId",
 		"articles": "articleId", "documents": "documentId", "slot-types": "slotTypeId", "live-sync-scripts": "liveSyncScriptId",
 		"workspaces": "workspaceId", "flows": "flowId", "secrets": "name", "roles": "roleId",
-		"data-requests": "dataRequestId", "context-variables": "name",
+		"data-requests": "dataRequestId", "context-variables": "name", "analytics-tags": "name",
 	}
 	fakeObjectDefaults = map[string]map[string]any{
 		"roles":             {"type": "studio"},

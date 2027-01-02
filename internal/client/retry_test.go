@@ -106,27 +106,146 @@ func TestDo_doesNotRetryPOSTOn5xx(t *testing.T) {
 	}
 }
 
-func TestDo_doesNotRetryPOSTOn429OrNetworkError(t *testing.T) {
-	var calls int32
-	srv := httptest.NewServer(countingHandler(&calls, 429, 200))
+func TestDo_doesNotRetryPOSTOnNetworkError(t *testing.T) {
+	srv := httptest.NewServer(http.NotFoundHandler())
 	defer srv.Close()
-	c, _ := testClient(t, srv)
-	if _, err := c.Do(context.Background(), "POST", "/sdk/applications", map[string]any{}); err == nil {
-		t.Fatal("expected 429 error")
-	}
-	if got := atomic.LoadInt32(&calls); got != 1 {
-		t.Fatalf("POST retried on 429: %d calls", got)
-	}
-
-	// network-error path
 	var attempts int32
-	c2, _ := testClient(t, srv)
-	c2.http.Transport = errTransport(&attempts, syscall.ECONNREFUSED)
-	if _, err := c2.Do(context.Background(), "POST", "/sdk/applications", map[string]any{}); err == nil {
+	c, _ := testClient(t, srv)
+	c.http.Transport = errTransport(&attempts, syscall.ECONNREFUSED)
+	if _, err := c.Do(context.Background(), "POST", "/sdk/applications", map[string]any{}); err == nil {
 		t.Fatal("expected network error")
 	}
 	if got := atomic.LoadInt32(&attempts); got != 1 {
 		t.Fatalf("POST retried on network error: %d attempts", got)
+	}
+}
+
+// A throttled request was never carried out, so a create or update is sent again like a read is.
+func TestDo_retriesWritesOn429(t *testing.T) {
+	for _, method := range []string{"POST", "PATCH"} {
+		var calls int32
+		srv := httptest.NewServer(countingHandler(&calls, 429, 429, 200))
+		c, waits := testClient(t, srv)
+		if _, err := c.Do(context.Background(), method, "/sdk/applications", map[string]any{}); err != nil {
+			t.Errorf("%s: expected eventual success, got %v", method, err)
+		}
+		if got := atomic.LoadInt32(&calls); got != 3 {
+			t.Errorf("%s: server saw %d calls, want 3", method, got)
+		}
+		for _, d := range *waits {
+			if d < throttleBackoff/2 {
+				t.Errorf("%s: waited %v after a 429, want at least %v", method, d, throttleBackoff/2)
+			}
+		}
+		srv.Close()
+	}
+}
+
+// conflictHandler answers the first n requests with a 409 carrying msg, then 200.
+func conflictHandler(calls *int32, n int32, msg string) http.HandlerFunc {
+	return func(w http.ResponseWriter, _ *http.Request) {
+		if atomic.AddInt32(calls, 1) <= n {
+			w.WriteHeader(http.StatusConflict)
+			_, _ = fmt.Fprintf(w, `{"__type":"ConflictException","message":%q}`, msg)
+			return
+		}
+		_, _ = w.Write([]byte(`{"ok":true}`))
+	}
+}
+
+const concurrentMsg = "The item was modified concurrently; please retry."
+
+// The service refused the write and stored nothing, so every method is replayed, POST and PATCH too.
+func TestDo_retriesModifiedConcurrentlyForEveryMethod(t *testing.T) {
+	for _, method := range []string{"POST", "PATCH", "PUT", "DELETE"} {
+		t.Run(method, func(t *testing.T) {
+			var calls int32
+			srv := httptest.NewServer(conflictHandler(&calls, maxConflictAttempts-1, concurrentMsg))
+			defer srv.Close()
+			c, waits := testClient(t, srv)
+			if _, err := c.Do(context.Background(), method, "/sdk/modalities", map[string]any{"a": 1}); err != nil {
+				t.Fatalf("expected eventual success, got %v", err)
+			}
+			if got := atomic.LoadInt32(&calls); got != maxConflictAttempts {
+				t.Errorf("server saw %d calls, want %d", got, maxConflictAttempts)
+			}
+			if len(*waits) != maxConflictAttempts-1 {
+				t.Errorf("waits = %v, want one before each retry", *waits)
+			}
+		})
+	}
+}
+
+func TestDo_givesUpOnModifiedConcurrently(t *testing.T) {
+	var calls int32
+	srv := httptest.NewServer(conflictHandler(&calls, 1000, concurrentMsg))
+	defer srv.Close()
+	c, _ := testClient(t, srv)
+	res, err := c.Do(context.Background(), "POST", "/sdk/modalities", map[string]any{})
+	if err == nil || !strings.Contains(err.Error(), "modified concurrently") {
+		t.Fatalf("err = %v, want the service's own 409", err)
+	}
+	if res == nil || res.Status != http.StatusConflict {
+		t.Fatalf("res = %#v, want the 409", res)
+	}
+	if got := atomic.LoadInt32(&calls); got != maxConflictAttempts {
+		t.Errorf("server saw %d calls, want %d", got, maxConflictAttempts)
+	}
+}
+
+// Any other 409 is an answer, not a collision: an id that is held stays held.
+func TestDo_doesNotRetryOther409s(t *testing.T) {
+	for _, method := range []string{"POST", "PATCH", "DELETE", "GET"} {
+		var calls int32
+		srv := httptest.NewServer(conflictHandler(&calls, 1, "Modality already exists"))
+		c, _ := testClient(t, srv)
+		if _, err := c.Do(context.Background(), method, "/sdk/modalities", nil); err == nil {
+			t.Errorf("%s: expected the 409", method)
+		}
+		if got := atomic.LoadInt32(&calls); got != 1 {
+			t.Errorf("%s: server saw %d calls, want 1", method, got)
+		}
+		srv.Close()
+	}
+}
+
+// A POST that is refused and then gets a 5xx stops there: only the refusal proves nothing was stored.
+func TestDo_stopsOn5xxAfterModifiedConcurrently(t *testing.T) {
+	var calls int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		if atomic.AddInt32(&calls, 1) == 1 {
+			w.WriteHeader(http.StatusConflict)
+			_, _ = fmt.Fprintf(w, `{"message":%q}`, concurrentMsg)
+			return
+		}
+		w.WriteHeader(http.StatusInternalServerError)
+	}))
+	defer srv.Close()
+	c, _ := testClient(t, srv)
+	if res, err := c.Do(context.Background(), "POST", "/sdk/applications", nil); err == nil || res.Status != 500 {
+		t.Fatalf("res = %#v, err = %v, want the 500", res, err)
+	}
+	if got := atomic.LoadInt32(&calls); got != 2 {
+		t.Errorf("server saw %d calls, want 2", got)
+	}
+}
+
+func TestDoOnce(t *testing.T) {
+	for _, h := range []func(*int32) http.HandlerFunc{
+		func(n *int32) http.HandlerFunc { return conflictHandler(n, 1, concurrentMsg) },
+		func(n *int32) http.HandlerFunc { return countingHandler(n, 429, 200) },
+		func(n *int32) http.HandlerFunc { return countingHandler(n, 503, 200) },
+	} {
+		var calls int32
+		srv := httptest.NewServer(h(&calls))
+		c, _ := testClient(t, srv)
+		if res, err := c.DoOnce(context.Background(), "DELETE", "/sdk/flows/x", nil); err == nil || res == nil {
+			t.Errorf("res = %#v, err = %v, want the first answer", res, err)
+		}
+		if got := atomic.LoadInt32(&calls); got != 1 {
+			t.Errorf("server saw %d calls, want 1", got)
+		}
+		srv.Close()
 	}
 }
 
@@ -544,6 +663,13 @@ func TestRetryPolicy_constantsAreSelfConsistent(t *testing.T) {
 	}
 	if ra := maxRetryAfter * time.Duration(maxAttempts-1); ra > maxTotalWait {
 		t.Errorf("worst-case clamped Retry-After total %v exceeds maxTotalWait %v", ra, maxTotalWait)
+	}
+	var conflictWorst time.Duration
+	for attempt := 1; attempt < maxConflictAttempts; attempt++ {
+		conflictWorst += min(initialBackoff<<(attempt-1), maxBackoff)
+	}
+	if conflictWorst > maxTotalWait {
+		t.Errorf("worst-case 409 backoff %v exceeds maxTotalWait %v", conflictWorst, maxTotalWait)
 	}
 	var throttleWorst time.Duration
 	for attempt := 1; attempt < maxAttempts; attempt++ {

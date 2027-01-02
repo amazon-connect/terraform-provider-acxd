@@ -155,7 +155,9 @@ func createFlowOnce(ctx context.Context, c *client.Client, id string, body map[s
 	}
 
 	// 2. POST into an id just found free.
-	res, err := c.Do(ctx, "POST", "/sdk/flows", body)
+	// Without the client's own retry: step 3 reads the id after every 409, and serializedCreate
+	// starts again from step 1.
+	res, err := c.DoOnce(ctx, "POST", "/sdk/flows", body)
 	if err == nil {
 		return nil
 	}

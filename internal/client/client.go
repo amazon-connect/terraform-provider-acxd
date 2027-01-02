@@ -56,6 +56,11 @@ const (
 	// to clear, measured with reads of flows and slot types 80 at a time; initialBackoff's waits add
 	// up to 3.5 seconds at most. See backoff.
 	throttleBackoff = 2 * time.Second
+	// maxConflictAttempts replaces maxAttempts for the "modified concurrently" 409, because the writes
+	// it collides with are this same apply's: Terraform sends ten at a time, and each retry can meet
+	// the next ones. Measured ten wide, as many as 8 of 20 writes of one type got it and the worst
+	// took three attempts.
+	maxConflictAttempts = 6
 	// maxRetryAfter clamps a hostile/absurd Retry-After. Kept at maxTotalWait/3 so
 	// a clamped Retry-After can still be honored on every allowed retry instead of
 	// instantly blowing the total-wait budget and degrading to zero retries.
@@ -390,11 +395,23 @@ func (r *Response) RetryAfter() (time.Duration, bool) { return retryAfter(r) }
 // (e.g. "/sdk/flows"); body is marshaled if non-nil.
 //
 // Transient failures (429, 5xx, network errors) are retried with exponential
-// backoff + jitter, but ONLY for idempotent methods — see isIdempotent.
+// backoff + jitter, but ONLY for idempotent methods — see isIdempotent. An answer
+// that says the service refused the request is retried for every method — see
+// isRefused.
 // The returned Response/error contract is unchanged: a >=400 status yields both a
 // populated *Response and an error, so callers can still branch on res.Status
 // (the adopt-by-name-on-5xx recovery in resource_application.go depends on that).
 func (c *Client) Do(ctx context.Context, method, path string, body any) (*Response, error) {
+	return c.do(ctx, method, path, body, true)
+}
+
+// DoOnce is Do without any retry, for a caller that does its own: acxd_flow proves the id free
+// before every POST and reads it after every 409, so a replay in here would skip both.
+func (c *Client) DoOnce(ctx context.Context, method, path string, body any) (*Response, error) {
+	return c.do(ctx, method, path, body, false)
+}
+
+func (c *Client) do(ctx context.Context, method, path string, body any, retry bool) (*Response, error) {
 	// NO PRE-FLIGHT WORKSPACE CHECK. A workspace is required by workspace-scoped routes only —
 	// /sdk/flows, /sdk/applications, /sdk/secrets and so on — and NOT by the team-scoped ones:
 	// /sdk/workspaces, /sdk/team, /sdk/users, /sdk/programmatic-users and /sdk/roles all answer with
@@ -425,7 +442,7 @@ func (c *Client) Do(ctx context.Context, method, path string, body any) (*Respon
 		payload = b
 	}
 
-	retryable := isIdempotent(method)
+	idempotent := isIdempotent(method)
 	var totalWait time.Duration
 	var out *Response
 	var err error
@@ -434,7 +451,14 @@ func (c *Client) Do(ctx context.Context, method, path string, body any) (*Respon
 		out, err = c.attempt(ctx, method, path, payload, attempt)
 
 		// A caller whose context has ended is going away, whatever the attempt's own error says.
-		if attempt >= maxAttempts || !retryable || ctx.Err() != nil || !shouldRetry(out, err) {
+		if !retry || ctx.Err() != nil || !isRefused(out) && (!idempotent || !shouldRetry(out, err)) {
+			break
+		}
+		limit := maxAttempts
+		if out.ModifiedConcurrently() {
+			limit = maxConflictAttempts
+		}
+		if attempt >= limit {
 			break
 		}
 		d := backoff(attempt, out)
@@ -567,6 +591,33 @@ func isIdempotent(method string) bool {
 	default:
 		return false
 	}
+}
+
+// isRefused reports whether the service answered that it did not carry the request out, which makes
+// a replay safe for every method, POST and PATCH included:
+//
+//	429 {"message":"Too Many Requests"}
+//	409 {"__type":"ConflictException","message":"The item was modified concurrently; please retry."}
+//
+// Terraform's own parallel writes are enough to cause both. Measured in a sandbox workspace: of the
+// creates and updates that got either, none had been stored when the items were read back, and no
+// retried create left two items with one name. A 5xx says no such thing (see isIdempotent).
+func isRefused(res *Response) bool {
+	return res != nil && (res.Status == http.StatusTooManyRequests || res.ModifiedConcurrently())
+}
+
+// ModifiedConcurrently reports whether the response is the 409 the service gives a write it refused
+// because another write was running. Any other 409 ("Flow already exists") is the service's final
+// answer, and replaying the request only repeats it.
+func (r *Response) ModifiedConcurrently() bool {
+	if r == nil || r.Status != http.StatusConflict {
+		return false
+	}
+	msg, _ := r.Body["message"].(string)
+	if msg == "" {
+		msg = string(r.Raw)
+	}
+	return strings.Contains(strings.ToLower(msg), "modified concurrently")
 }
 
 // shouldRetry classifies a completed attempt as transient.

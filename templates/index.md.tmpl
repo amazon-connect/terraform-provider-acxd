@@ -344,16 +344,29 @@ apply.
   some it is gone, and the retry then reads `404`, which counts as deleted. The provider
   deletes flows and slot types under the same mutex as their creates, so one apply sends one
   of those writes at a time, and when the client's own retries run out it waits longer and
-  runs the delete again, up to four times in all. Deletes of other resource types are not
-  serialized. Two destroys against one workspace at once can still collide, and the retry is
+  runs the delete again, up to four times in all. Deletes of other resource types,
+  context variables apart, are not serialized. Two destroys against one workspace at once can still collide, and the retry is
   what covers that.
+
+- **Creates, updates and deletes of every type are retried when the service refuses them.** Ten
+  writes at a time, which is Terraform's default, are enough to get a `429` or a
+  concurrent-modification `409` on any type. Both mean that the service stored nothing, so the
+  provider sends the request again: up to six attempts in all for that `409`, four for a `429`.
+  A create or an update is not sent again after a `5xx` or a dropped connection, because the
+  service may have carried it out.
+
+- **Context variables are written one at a time.** The service can answer `201` or `200` to context
+  variable writes that overlap and store only some of them. The provider therefore creates, updates
+  and deletes `acxd_context_variable` resources one after another. As with flows, that covers one
+  provider process. Two applies against one workspace at the same time, two provider
+  configurations for it in one apply, or an edit in the console during an apply can still lose a
+  write, and the next plan then shows the missing variable or the old value.
 
 - **Throttled and slow reads are retried.** Under load, a read can get `429 Too Many Requests`,
   which the service sends without a `Retry-After`, or take long enough to hit the client's
   60-second per-attempt timeout. `GET`, `PUT` and `DELETE` requests are retried on both, up
   to four attempts in all. After a `429` the client waits 2, then 4, then 5 seconds, each
-  jittered down to as little as half. The client never replays a `POST` or a `PATCH`, so most
-  updates are not retried; see above for how creates are.
+  jittered down to as little as half.
 
 - **Build and deploy are modeled as resources**
   (`acxd_application_build`, `acxd_application_deployment`), not as provisioners.

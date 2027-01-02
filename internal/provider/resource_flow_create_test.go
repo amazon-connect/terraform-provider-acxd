@@ -839,7 +839,7 @@ func TestSerializedCreate_RetriesOnlyTransientFailures(t *testing.T) {
 func scriptedFailure(t *testing.T, status int, body string) error {
 	t.Helper()
 	c, _ := scriptedFlowServer(t, postStep(status, body))
-	res, err := c.Do(t.Context(), http.MethodPost, "/sdk/flows", map[string]any{})
+	res, err := c.DoOnce(t.Context(), http.MethodPost, "/sdk/flows", map[string]any{})
 	if err == nil {
 		t.Fatalf("a %d did not fail", status)
 	}
