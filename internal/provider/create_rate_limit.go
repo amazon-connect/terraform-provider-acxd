@@ -118,9 +118,11 @@ func createFailed(res *client.Response, err error) error {
 // decides: createFlowOnce proves the id free before each POST, reads the id after a 409, and deletes
 // only what its own failed POST may have left.
 //
-// The generic client retry cannot do this job: these are failures of a POST, and POSTs are excluded
-// from retry there because `CreateApplication` has a history of returning 5xx *after* succeeding, so
-// blind POST retries create duplicates. Retrying is safe here because the match is narrow and every
+// The generic client retry cannot do this job. It never replays a POST on a 5xx,
+// because `CreateApplication` has a history of returning 5xx *after* succeeding, so blind POST
+// retries create duplicates. Flow and slot-type creates need the 500 above retried, and acxd_flow
+// has to read the id between attempts, so both send their POST with DoOnce and this is the only
+// retry they get. Retrying is safe here because the match is narrow and every
 // 429 and concurrent-modification 409 it matches was observed to leave nothing behind, and for
 // acxd_flow because the caller proves the id free again before every attempt and removes only its
 // own leftover after the 500. acxd_slot_type has no such check. What a slot-type
@@ -175,7 +177,7 @@ func retryableCreate(err error) (bool, time.Duration) {
 		switch {
 		case f.res.Status == http.StatusTooManyRequests:
 			return true, after
-		case f.res.Status == http.StatusConflict && isModifiedConcurrently(f.res):
+		case f.res.ModifiedConcurrently():
 			return true, after
 		}
 	}
@@ -184,16 +186,6 @@ func retryableCreate(err error) (bool, time.Duration) {
 		return true, after
 	}
 	return isLimitExceeded500(err), after
-}
-
-// isModifiedConcurrently matches the 409 whose message reads "The item was modified concurrently;
-// please retry.", and no other 409.
-func isModifiedConcurrently(res *client.Response) bool {
-	msg, _ := res.Body["message"].(string)
-	if msg == "" {
-		msg = string(res.Raw)
-	}
-	return strings.Contains(strings.ToLower(msg), "modified concurrently")
 }
 
 // isLimitExceeded500 matches the "exceeded the limit of" 500 that concurrent creates of flows and

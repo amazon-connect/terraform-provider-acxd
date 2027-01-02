@@ -197,9 +197,13 @@ func (r *slotTypeResource) Create(ctx context.Context, req resource.CreateReques
 	// `-parallelism=1` after serializing only flows: it then failed on `slots items` instead.
 	// A failed slot-type create leaves nothing behind (after every concurrent-modification 409 the id
 	// read 404), so it needs none of the check-and-cleanup acxd_flow does (createFlowOnce).
-	// createFailed hands serializedCreate the status; any other 409 is never retried.
+	// createFailed hands serializedCreate the status; any other 409 is never retried. The client's own
+	// retry is off here, because serializedCreate does that with longer waits.
 	if err := serializedCreate(ctx, "acxd_slot_type."+m.SlotTypeID.ValueString(),
-		func() error { res, e := c.Do(ctx, "POST", "/sdk/slot-types", m.body()); return createFailed(res, e) }); err != nil {
+		func() error {
+			res, e := c.DoOnce(ctx, "POST", "/sdk/slot-types", m.body())
+			return createFailed(res, e)
+		}); err != nil {
 		resp.Diagnostics.AddError("Create slot_type failed", err.Error())
 		return
 	}

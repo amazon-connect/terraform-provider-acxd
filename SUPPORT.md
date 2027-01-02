@@ -77,7 +77,7 @@ Two more things worth agreeing before the second person starts:
 ```sh
 git clone https://github.com/amazon-connect/terraform-provider-acxd.git
 cd terraform-provider-acxd
-./scripts/install.sh            # newest release; or pin one: ./scripts/install.sh v1.9.1
+./scripts/install.sh            # newest release; or pin one: ./scripts/install.sh v1.9.2
 ```
 
 The project does not publish prebuilt binaries. The script fetches the release's tagged source
@@ -106,7 +106,7 @@ terraform {
 Terraform searches as an *implied local mirror*, so `terraform init` resolves it normally and writes a
 lock file.
 
-`terraform init` will say `Installed amazon-connect/acxd v1.9.1 (unauthenticated)` and warn about
+`terraform init` will say `Installed amazon-connect/acxd v1.9.2 (unauthenticated)` and warn about
 `Incomplete lock file information`. **Both are expected.** Terraform verifies signatures only for
 providers installed from a registry; from a local mirror it computes the hash itself, which is why
 `install.sh` verifies the source before building it.
@@ -183,8 +183,8 @@ configure time and, on a `401`, warns with all three possible causes.
 **One key means one team, which means one Amazon Connect instance.** Nothing in a request names an
 instance; the key *is* the binding.
 
-**Creates are serialized inside the provider, on purpose.** The service limits the rate of some
-creates, and the provider serializes and retries those internally. So do **not** pass
+**Some writes are serialized inside the provider, on purpose.** The service refuses or loses some
+writes that overlap, and the provider serializes and retries those internally. So do **not** pass
 `terraform apply -parallelism=1` — that would serialize your whole apply, including everything with
 no such limit.
 

@@ -57,7 +57,7 @@ and a knowledge base with its articles — deploys in **one `terraform apply`**.
 | **Adopt what already exists** | Every resource type is importable, so an application built in the console can be brought under Terraform without rebuilding it |
 | **Promotion between environments** | Flow definitions are JSON, so `file("flows/main_menu.json")` moves a tested configuration from dev to prod unchanged. `data.acxd_application_build_diff` tells you what a candidate build changes before you promote it. [`examples/environments/`](examples/environments/) is the worked pattern — one config, four environments, selected by a variable rather than by provider aliases |
 | **Several workspaces from one config** | Every resource takes its own `workspace_id`, so no provider aliases — including a workspace `acxd_workspace` creates in the *same* apply |
-| **No flags or workarounds** | Plain `terraform apply` at default parallelism. The provider handles the service's create-rate limit, polls builds and deployments to a terminal state, and treats JSON attributes as semantically equal so formatting never shows as drift |
+| **No flags or workarounds** | Plain `terraform apply` at default parallelism. The provider retries the writes the service refuses because others are running, polls builds and deployments to a terminal state, and treats JSON attributes as semantically equal so formatting never shows as drift |
 
 ## Quick start
 
@@ -75,7 +75,7 @@ mkdir acxd-quickstart && cd acxd-quickstart
 cat > main.tf <<'EOF'
 terraform {
   required_providers {
-    acxd = { source = "amazon-connect/acxd", version = "1.9.1" }
+    acxd = { source = "amazon-connect/acxd", version = "1.9.2" }
   }
 }
 

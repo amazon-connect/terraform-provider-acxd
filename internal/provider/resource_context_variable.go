@@ -7,6 +7,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"sync"
 
 	"github.com/amazon-connect/terraform-provider-acxd/internal/client"
 	"github.com/hashicorp/terraform-plugin-framework/path"
@@ -206,6 +207,25 @@ func (m *contextAttributeModel) settleComputed(b map[string]any) {
 	}
 }
 
+// contextVariableMu makes this process send one context-variable write at a time.
+//
+// The service loses writes that overlap and reports them as done. Measured in a sandbox workspace
+// with ten requests at a time: 10 of 40 creates answered 201 and 18 of 40 updates answered 200, and
+// reading the list afterwards showed none of those 28 had been stored. The apply succeeded and the
+// next plan created the variables again. There is no error to retry, unlike the "modified
+// concurrently" 409 the other types answer with, so the overlap itself has to go. Sent one at a
+// time, 24 of 24 creates were stored while other types were being written in parallel.
+//
+// It covers one process. Two applies against one workspace, or two provider configurations for it
+// in one apply, can still overlap.
+var contextVariableMu sync.Mutex
+
+func writeContextVariable(ctx context.Context, c *client.Client, method, path string, body any) (*client.Response, error) {
+	contextVariableMu.Lock()
+	defer contextVariableMu.Unlock()
+	return c.Do(ctx, method, path, body)
+}
+
 func (r *contextAttributeResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {
 	var m contextAttributeModel
 	resp.Diagnostics.Append(req.Plan.Get(ctx, &m)...)
@@ -218,7 +238,7 @@ func (r *contextAttributeResource) Create(ctx context.Context, req resource.Crea
 		resp.Diagnostics.AddError("Invalid context_attribute", err.Error())
 		return
 	}
-	res, err := c.Do(ctx, "POST", "/sdk/context-variables", body)
+	res, err := writeContextVariable(ctx, c, "POST", "/sdk/context-variables", body)
 	if err != nil {
 		resp.Diagnostics.AddError("Create context_attribute failed", err.Error())
 		return
@@ -347,7 +367,7 @@ func (r *contextAttributeResource) Update(ctx context.Context, req resource.Upda
 		return
 	}
 	delete(body, "name") // the identifier lives in the path, not the PATCH body
-	res, err := c.Do(ctx, "PATCH", "/sdk/context-variables/"+m.Name.ValueString(), body)
+	res, err := writeContextVariable(ctx, c, "PATCH", "/sdk/context-variables/"+m.Name.ValueString(), body)
 	if err != nil {
 		resp.Diagnostics.AddError("Update context_attribute failed", err.Error())
 		return
@@ -370,7 +390,7 @@ func (r *contextAttributeResource) Delete(ctx context.Context, req resource.Dele
 	// on warnIfContextVariableStillReferenced: a warning, never an error, because Terraform does not
 	// order this against a flow update that would make it moot.
 	warnIfContextVariableStillReferenced(ctx, c, m.Name.ValueString(), &resp.Diagnostics)
-	if res, err := c.Do(ctx, "DELETE", "/sdk/context-variables/"+m.Name.ValueString(), nil); err != nil {
+	if res, err := writeContextVariable(ctx, c, "DELETE", "/sdk/context-variables/"+m.Name.ValueString(), nil); err != nil {
 		if res == nil || res.Status != 404 {
 			resp.Diagnostics.AddError("Delete context_attribute failed", err.Error())
 		}
